@@ -3,25 +3,80 @@
 **Author:** Fahim Ahmed (Queen Mary University of London)
 **Supervisors:** Natalie Hogg, Ed Macaulay
 
-This repository contains my SPC5001 project. The aim is to compare a convolutional neural network (CNN) and a vision transformer (ViT) on two tasks, using simulated images of strong gravitational lenses:
+This repository contains my SPC5001 project. The aim is to compare a convolutional neural network (CNN) and a vision transformer (ViT) on images of strong gravitational lenses:
 
-1. **Classification:** predict whether an image is a non-lens, an Einstein ring, arcs, or multiple images. Evaluated with precision, recall and F1 score.
-2. **Parameter estimation:** predict physical lens parameters (such as the Einstein radius, lens ellipticity and source offset) directly from the image. Evaluated with RMSE against the true values.
+1. **Classification (current stage):** predict whether an image is a non-lens, an Einstein ring, an arc, or multiple images. Evaluated with accuracy, precision, recall and F1 score.
+2. **Parameter estimation (later stage):** predict physical lens parameters, such as the Einstein radius, directly from the image. Evaluated with RMSE against the true values.
 
-Training time and computational cost will also be compared between the two models.
+Training time and computational cost will also be compared between the models.
+
+**So far**, the repository has a working pipeline that simulates the images, exports them as a labelled dataset, trains a CNN and tests it on new images. It all runs from two Streamlit apps, so other researchers can use it without writing code. The ViT has not been added yet.
 
 ---
 
 ## Where this code comes from
 
-The image simulation is built on **analosis**, written by **Natalie B. Hogg and Pierre Fleury**:
+This repository is a fork of **analosis**, written by **Natalie B. Hogg and Pierre Fleury**.
 
-- Original repository: https://github.com/nataliehogg/analosis
-- Paper: https://arxiv.org/abs/2210.07210
-
-analosis is a wrapper for [lenstronomy](https://github.com/lenstronomy/lenstronomy). It simulates large numbers of strong lensing images and fits them with an MCMC parameter inference, which the original authors used to measure line-of-sight shear. This project uses only the **image simulation** side. The MCMC fitting isn't part of my pipeline.
+analosis is a wrapper for [lenstronomy](https://github.com/lenstronomy/lenstronomy). It simulates large numbers of strong lensing images and fits them with an MCMC parameter inference, which the original authors used to measure line-of-sight shear. This project uses only the **image simulation** side, and adds the dataset export, the CNN and the Streamlit apps on top. The MCMC fitting isn't part of my pipeline.
 
 The original licence is kept in `LICENSE`.
+
+---
+
+## How the pipeline works
+
+1. **Generate:** `image_settings.py` runs analosis to simulate images for each of the four classes.
+2. **Export:** `export.py` saves each image as a `.npy` file and writes one labels CSV.
+3. **Preprocess:** `CNN.py` divides the images by the measured noise, applies an arcsinh stretch to bring out faint arcs and rings, then normalises each image.
+4. **Train:** `Training.py` trains the CNN and shows the cost curves, confusion matrix and metrics for the validation set.
+5. **Test:** `evaluation.py` generates new images with different seeds and tests the saved model on them.
+
+### How the lens types are set
+
+The lens type is controlled by `u` = source offset ÷ Einstein radius:
+
+| Class | Range of `u` |
+|---|---|
+| Einstein ring | 0 to 0.15 |
+| Arc | 0.25 to 0.35 |
+| Multiple images | 0.45 to 0.7 |
+| Non-lens | No background source |
+
+These boundaries are approximate, because the shape also depends on the lens ellipticity and the source size. Some images near a boundary can look like the neighbouring class.
+
+### Telescopes
+
+| Telescope | Image generation | CNN training and testing |
+|---|---|---|
+| HST | Working, one band (F160W) | Working |
+| Roman | Three bands (F158, F129, F106) stacked into one image | Not yet, the CNN only accepts one-band images |
+| JWST | Not working, it needs a catalogue file that isn't in the repository | Not yet |
+| Euclid | Planned | Planned |
+
+---
+
+## Results so far
+
+The CNN has 15,268 parameters. It was trained on simulated HST images, using a dataset of 500 images per class split 60/20/20 into training, validation and test sets.
+
+| Dataset | Images | Accuracy |
+|---|---|---|
+| Validation set | 400 | 91.0% |
+| New images generated with different seeds | 80 | 91.2% |
+
+Results for each class on the validation set:
+
+| Class | Precision | Recall | F1 score |
+|---|---|---|---|
+| Ring | 94.3% | 92.5% | 93.4% |
+| Arc | 85.9% | 78.2% | 81.9% |
+| Multiple images | 86.7% | 93.8% | 90.1% |
+| Non-lens | 96.9% | 100% | 98.4% |
+
+Arcs are the hardest class, and the most common mistake is predicting an arc as multiple images. All of these results are on simulated images. The model has not been tested on real data yet.
+
+The files in `analosis/evaluation/` are overwritten on every run, so they may not match the results above.
 
 ---
 
@@ -29,57 +84,115 @@ The original licence is kept in `LICENSE`.
 
 | File | Change | Why |
 |---|---|---|
-| `analosis/image/source.py` | Removed the cap that limited the source offset to the source's half-light radius | Without it, the source could never be placed far enough from the lens to produce arcs or multiple images |
-| `analosis/image/source.py` | Source offset is now drawn uniformly in radius instead of uniformly in area | Gives an even spread of `u` values, so each lens type appears in similar numbers |
+| `analosis/image/source.py` | Removed the cap that limited the source offset to the source's half-light radius | The cap stopped the source from being placed far enough from the lens to produce arcs or multiple images |
+| `analosis/image/source.py` | Source offset is now drawn uniformly in radius instead of uniformly in area | Spreads the `u` values evenly across each class's range |
+| `analosis/image/source.py`, `mock_generator.py`, `analosis/run.py` | Added a `minimum_source_offset_factor` setting | Each class can have its own range of `u` values |
 | `analosis/image/image_generator.py` | Added a `'source'` option to `image_settings` (`False` = no background galaxy) | Generates the non-lens class: the lens galaxy alone, with no lensed source |
 | `analosis/image/image_generator.py` | Lens light is only passed in when `lens_light` is `True` | Setting `lens_light: False` previously crashed |
+| `analosis/image/image_generator.py` | Added the Roman telescope, with three bands stacked into one image and a brightness offset for each band | Allows colour images, with a redder lens and a bluer source |
+| `analosis/image/baryons.py` | Lowered the mean baryonic mass from 2e11 to 1e11 | Keeps the lensed images inside the 100x100 pixel cutout |
 | `analosis/analysis/plots.py` | Replaced `matplotlib.cm.get_cmap` with `matplotlib.colormaps[...]`, and turned off `usetex` | Compatibility with current matplotlib, and no LaTeX install needed |
+| `analosis/analysis/__init__.py` | Added a compatibility fix for chainconsumer | Old versions of chainconsumer import functions that have been removed from scipy |
 
-**Key quantity:** `u` = source offset ÷ Einstein radius. Roughly:
-- `u` below ~0.15: Einstein ring
-- ~0.2 to 0.4: arcs
-- ~0.45 to 1: multiple images
-- above ~1.2: no strong lensing
+---
 
-These boundaries are approximate and also depend on lens ellipticity and source size.
+## New files added to the repository
+
+| File | What it does | Why |
+|---|---|---|
+| `analosis/image_settings.py` | Sets the image settings for each class and runs analosis, using the telescope, seed and number of images chosen in the Streamlit apps. | Keeps the settings in one place instead of hardcoding them into each app, and makes it easier to add more telescopes. |
+| `analosis/export.py` | Calculates `u` for each image, saves the images with clear filenames, and writes the filename, class, `u` value and Einstein radius to one labels CSV. | Turns the raw analosis output into a clean, organised dataset that the rest of the pipeline can load. |
+| `analosis/CNN.py` | Loads the images, preprocesses them using the measured noise, splits them into training, validation and test sets, and converts them to PyTorch tensors. It then trains a CNN with three convolutional layers (kernel size 3, padding 1), using random rotations and flips as augmentation, and plots the cost curves and confusion matrix. | Contains the main model of the project so far. It is split into functions so that both apps use the same code. |
+| `analosis/Training.py` | A Streamlit app that generates a training set, exports it and trains the CNN. The user chooses the telescope, number of images, seeds, learning rate and number of epochs. | Trains the model that will act as the benchmark for this project, and lets researchers try their own settings and train a CNN for their own use case. |
+| `analosis/evaluation.py` | A Streamlit app that generates a new test set and runs the CNN weights saved by `Training.py` on it. It shows the accuracy, precision, recall, F1 score and a confusion matrix. | Tests the model on images it hasn't seen. It will eventually accept uploaded images, so researchers can find out whether their image contains a lens and what type it is. |
 
 ---
 
 ## Setup (Windows / PowerShell)
 
+Run these from the top folder of the repository:
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+pip install torch streamlit scikit-learn
+New-Item -ItemType Directory -Force analosis\results\datasets
 ```
 
-**Version notes:**
-- **lenstronomy is pinned to 1.14.0.** Version 1.14.1 renamed `SimAPI`'s `numpix` argument to `num_pix`, which breaks analosis.
-- **chainconsumer < 1.0 needs a patch** to work with current scipy. It's only needed for the MCMC plots, but it's imported on load. Run this once, after installing:
+The last line creates the folder where analosis saves its images.
 
-  ```powershell
-  $f = ".venv\Lib\site-packages\chainconsumer\analysis.py"
-  (Get-Content $f) -replace 'from scipy.integrate import simps', 'from scipy.integrate import simpson as simps' -replace 'from scipy.ndimage.filters import', 'from scipy.ndimage import' | Set-Content $f
-  ```
+**Version note:** lenstronomy is pinned to 1.14.0. Version 1.14.1 renamed `SimAPI`'s `numpix` argument to `num_pix`, which breaks analosis.
 
-After editing any `.py` file in `analosis`, **restart the notebook kernel**, because Python caches imported modules.
+---
+
+## Running the apps
+
+Both apps need to be run from inside the `analosis` folder:
+
+```powershell
+cd analosis
+```
+
+**Train the CNN:**
+
+```powershell
+python -m streamlit run Training.py
+```
+
+**Test the trained CNN on new images:**
+
+```powershell
+python -m streamlit run evaluation.py
+```
+
+Things to know before running them:
+
+- **Select HST.** Roman is selected by default, but the CNN can't use three-band images yet.
+- Test on the same telescope the model was trained on.
+- Keep the test seeds different from the training seeds, so the model is tested on new images.
+- Each training run overwrites the saved weights in `analosis/evaluation/`.
 
 ---
 
 ## Notebooks
 
+These were used to explore the settings before the Streamlit apps were built:
+
 - `analosis/notebooks/Experiment.ipynb`: exploring how `image_settings` affect the generated lenses
 - `analosis/notebooks/Full_Einstein_ring.ipynb`: generating Einstein ring examples
+- `analosis/notebooks/Arc_lens.ipynb`: generating arc examples
 - `analosis/notebooks/Non_lens.ipynb`: generating non-lens examples (`'source': False`)
+- `analosis/SPC5001 dataset/`: one notebook per class, used for the early datasets
 - The other notebooks are from the original analosis repository.
+
+`analosis/Image_generation/` and `analosis/Model/` contain earlier versions of the pipeline, which the Streamlit apps have replaced.
+
+After editing any `.py` file in `analosis`, **restart the notebook kernel**, because Python caches imported modules.
 
 ---
 
 ## Status
 
+**Done**
+
 - [x] Simulation pipeline running locally
 - [x] Control over lens type via source offset (`u`)
 - [x] Non-lens class generation
-- [ ] Class labelling for rings / arcs / multiple images
-- [ ] Balanced dataset generation and export
-- [ ] CNN and ViT training and evaluation
+- [x] Class labelling for rings, arcs, multiple images and non-lenses
+- [x] Balanced dataset generation and export
+- [x] CNN training and evaluation on simulated HST images
+- [x] Streamlit apps for training and testing
+- [x] Three-band Roman image generation
+
+**Next**
+
+- [ ] Adapt the CNN to accept images with any number of bands
+- [ ] Simulated Euclid images
+- [ ] Reduce the overlap between the arc and multiple-image classes
+- [ ] Fine-tune a pretrained ViT, with a pretrained ResNet as a second baseline
+- [ ] Compare the CNN, ResNet and ViT
+- [ ] Test on real Euclid data
+- [ ] Compare single-band and three-band Roman images
+- [ ] Simulated LSST images
+- [ ] Lens parameter estimation
