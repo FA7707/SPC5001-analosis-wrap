@@ -84,6 +84,12 @@ if st.button("Test", type="primary", width="stretch"):
     # 4. confusion matrix on the test images
     matrix_fig, actual, preds = CNN.matrix(X_test, y, cnn, "Testing")
     st.pyplot(matrix_fig)
+    
+    # accuracy for the whole test set, then precision, recall and F1 for each class (as %)
+    accuracy, result = CNN.result_metrics(actual, preds)
+    st.subheader("Testing")
+    st.markdown(f"Accuracy: {round((accuracy * 100),1)} %")
+    st.dataframe(result)
 
     # grid of example images, one row per class (Ring, Arc, Multiple, Non lens), 10 images each
     fig, axs = plt.subplots(4, 10, figsize=(15, 6))
@@ -94,12 +100,3 @@ if st.button("Test", type="primary", width="stretch"):
             axs[row, col].axis("off")
     st.pyplot(fig)
     st.divider()
-    
-    # accuracy for the whole test set, then precision, recall and F1 for each class (as %)
-    accuracy = metrics.accuracy_score(actual, preds)
-    precision = metrics.precision_score(actual, preds, average=None)
-    recall = metrics.recall_score(actual, preds, average=None)
-    f1 = metrics.f1_score(actual, preds, average=None)
-    st.markdown(f"**Accuracy:** {accuracy * 100:.1f}%")
-    results = pd.DataFrame({"Precision": precision, "Recall": recall, "F1 score": f1}, index=["Ring", "Arc_lens", "Multi_lens", "Non_lens"])
-    st.dataframe((results * 100).round(1))

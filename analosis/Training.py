@@ -81,14 +81,29 @@ if st.button("Train", type="primary", width="stretch"):
         X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = CNN.tensors(X, y)
         cnn = CNN.build_model()
         cnn, J_train, J_val, acc_train, acc_val = CNN.train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs, lr)
-        # 4. show the cost/accuracy curves and the confusion matrix on the validation set
-        matrix_fig, actual, preds = CNN.matrix(X_val_t, y_val, cnn, "Validation")
-        curve_fig = CNN.plot_curves(J_train, J_val, acc_train, acc_val, f"CNN ({CNN.count_parameters(cnn)} parameters)")
+        # 4. show the cost/accuracy curves and the confusion matrix on the validation and test set
+        matrix_fig_val, actual_val, pred_val = CNN.matrix(X_val_t, y_val, cnn, "Validation")
+        curve_fig_val = CNN.plot_curves(J_train, J_val, acc_train, acc_val, f"CNN ({CNN.count_parameters(cnn)} parameters)")
+        matrix_fig_test, actual_test, pred_test = CNN.matrix(X_test_t, y_test_t.numpy(), cnn, "Test")
+        
         st.divider()
-        st.pyplot(curve_fig)
+        st.pyplot(curve_fig_val)
         st.divider()
-        st.pyplot(matrix_fig)
+        st.pyplot(matrix_fig_val)
         st.divider()
+        st.pyplot(matrix_fig_test)
+        st.divider()
+        
+    # accuracy for the whole validation set, then precision, recall and F1 for each class (as %)
+    accuracy_val, result_val = CNN.result_metrics(actual_val, pred_val)
+    accuracy_test, result_test = CNN.result_metrics(actual_test, pred_test)
+    st.subheader("Validation")
+    st.markdown(f"Accuracy: {round((accuracy_val * 100),1)} %")
+    st.dataframe(result_val)
+    st.subheader("Test")
+    st.markdown(f"Accuracy: {round((accuracy_test * 100),1)} %")
+    st.dataframe(result_test)
+    st.divider()
         
     # grid of example images, one row per class (Ring, Arc, Multiple, Non lens), 10 images each
     fig, axs = plt.subplots(4, 10, figsize=(15, 6))
@@ -98,13 +113,3 @@ if st.button("Train", type="primary", width="stretch"):
             axs[row, col].imshow(chosen[col], cmap="bone", origin="lower", vmin=-1, vmax=5)
             axs[row, col].axis("off")
     st.pyplot(fig)
-    st.divider()
-        
-    # accuracy for the whole validation set, then precision, recall and F1 for each class (as %)
-    accuracy = metrics.accuracy_score(actual, preds)
-    precision = metrics.precision_score(actual, preds, average=None)
-    recall = metrics.recall_score(actual, preds, average=None)
-    f1 = metrics.f1_score(actual, preds, average=None)
-    st.markdown(f"**Accuracy:** {accuracy * 100:.1f}%")
-    results = pd.DataFrame({"Precision": precision, "Recall": recall, "F1 score": f1}, index=["Ring", "Arc_lens", "Multi_lens", "Non_lens"])
-    st.dataframe((results * 100).round(1))

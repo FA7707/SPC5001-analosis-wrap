@@ -190,7 +190,16 @@ def load_noise():
     df = pd.read_csv(os.path.join(path,'noise.csv'))
     saved_noise = df['Noise'][0]
     return saved_noise 
-
+    
+def result_metrics(actual, preds):
+    accuracy = metrics.accuracy_score(actual, preds)
+    precision = metrics.precision_score(actual, preds, average=None)
+    recall = metrics.recall_score(actual, preds, average=None)
+    f1 = metrics.f1_score(actual, preds, average=None)
+    results = pd.DataFrame({"Precision": precision, "Recall": recall, "F1 score": f1}, index=["Ring", "Arc_lens", "Multi_lens", "Non_lens"])
+    results = results.round(1)
+    return(accuracy, results)
+    
 # running this file directly trains the model without the Streamlit app
 if __name__ == "__main__":
     X_prescaled, y = load_files("Train")
@@ -199,6 +208,11 @@ if __name__ == "__main__":
     X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = tensors(X, y)
     cnn = build_model()
     cnn, J_train, J_val, acc_train, acc_val = train(cnn, X_train_t, y_train_t, X_val_t, y_val_t)
-    fig, actual, predicted = matrix(X_val_t, y_val, cnn, 'Test')
+    
+    matrix_fig_val, actual_val, pred_val = matrix(X_val_t, y_val, cnn, "Validation")
+    matrix_fig_test, actual_test, pred_test = matrix(X_test_t, y_test_t.numpy(), cnn, "Test")
+
+    accuracy_val, results_val = result_metrics(actual_val, pred_val) 
+    accuracy_test, results_test = result_metrics(actual_test, pred_test) 
+    
     curve_fig = plot_curves(J_train, J_val, acc_train, acc_val, f"CNN ({count_parameters(cnn)} parameters)")
-    plt.show()
