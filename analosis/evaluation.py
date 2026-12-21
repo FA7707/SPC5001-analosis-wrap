@@ -9,9 +9,6 @@ import CNN
 from image_settings import generate
 import export
 import torch
-import matplotlib.pyplot as plt
-from sklearn import metrics
-import pandas as pd
 
 run = 'Test' # used in the file names so testing files don't overwrite the training ones
 st.markdown("<h1 style='text-align: center;'>Testing model</h1>", unsafe_allow_html=True)
@@ -92,11 +89,5 @@ if st.button("Test", type="primary", width="stretch"):
     st.dataframe(result)
 
     # grid of example images, one row per class (Ring, Arc, Multiple, Non lens), 10 images each
-    fig, axs = plt.subplots(4, 10, figsize=(15, 6))
-    for row in range(4):
-        chosen = X[y == row][:10] # first 10 images of this class
-        for col in range(10):
-            axs[row, col].imshow(chosen[col], cmap="bone", origin="lower", vmin=-1, vmax=5)
-            axs[row, col].axis("off")
+    fig = CNN.image_examples(X, y)
     st.pyplot(fig)
-    st.divider()

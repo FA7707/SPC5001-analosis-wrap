@@ -199,6 +199,15 @@ def result_metrics(actual, preds):
     results = pd.DataFrame({"Precision": precision, "Recall": recall, "F1 score": f1}, index=["Ring", "Arc_lens", "Multi_lens", "Non_lens"])
     results = results.round(1)
     return(accuracy, results)
+
+def image_examples(X, y):
+    fig, axs = plt.subplots(4, 10, figsize=(15, 6))
+    for row in range(4):
+        chosen = X[y == row][:10] # first 10 images of this class
+        for col in range(10):
+            axs[row, col].imshow(chosen[col], cmap="bone", origin="lower", vmin=-1, vmax=5)
+            axs[row, col].axis("off")
+    return(fig)
     
 # running this file directly trains the model without the Streamlit app
 if __name__ == "__main__":
@@ -216,3 +225,4 @@ if __name__ == "__main__":
     accuracy_test, results_test = result_metrics(actual_test, pred_test) 
     
     curve_fig = plot_curves(J_train, J_val, acc_train, acc_val, f"CNN ({count_parameters(cnn)} parameters)")
+    fig = image_examples(X, y)

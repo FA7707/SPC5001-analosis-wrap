@@ -9,9 +9,6 @@ sys.path.append('../') # so the analosis package can be imported from inside the
 import CNN
 from image_settings import generate
 import export
-import matplotlib.pyplot as plt
-from sklearn import metrics
-import pandas as pd
 
 run = 'Train' # used in the file names so training files don't overwrite the testing ones
 st.markdown("<h1 style='text-align: center;'>Training model</h1>", unsafe_allow_html=True)
@@ -106,10 +103,5 @@ if st.button("Train", type="primary", width="stretch"):
     st.divider()
         
     # grid of example images, one row per class (Ring, Arc, Multiple, Non lens), 10 images each
-    fig, axs = plt.subplots(4, 10, figsize=(15, 6))
-    for row in range(4):
-        chosen = X[y == row][:10] # first 10 images of this class
-        for col in range(10):
-            axs[row, col].imshow(chosen[col], cmap="bone", origin="lower", vmin=-1, vmax=5)
-            axs[row, col].axis("off")
+    fig = CNN.image_examples(X, y)
     st.pyplot(fig)
