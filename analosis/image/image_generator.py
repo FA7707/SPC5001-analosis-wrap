@@ -361,11 +361,11 @@ class Image:
                 # append hyper-data to list to be saved
                 hyper_list.append([kwargs_data, kwargs_psf, kwargs_numerics])
     
-            # save the image data (list of arrays) to file for plotting
-            image_filename = str(path)+'/datasets/'+str(image_settings['image_name'])+'_image_list.pickle'
-            image_outfile = open(image_filename,'wb')
-            pickle.dump(image_list, image_outfile)
-            image_outfile.close()
+        # save the image data (list of arrays) to file for plotting
+        image_filename = str(path)+'/datasets/'+str(image_settings['image_name'])+'_image_list.pickle'
+        image_outfile = open(image_filename,'wb')
+        pickle.dump(image_list, image_outfile)
+        image_outfile.close()
 
         # saving the hyper-data for each image so we can MCMC any previously generated image
         hyper_filename = str(path)+'/datasets/'+str(image_settings['image_name'])+'_hyperdata.pickle'
