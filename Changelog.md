@@ -23,6 +23,8 @@ Changes made to this fork of analosis, newest first. Commit hashes are in bracke
 ### Changed
 - `evaluation.py` now uses the shared `hardware()` function, which also adds Intel GPU support. (`460cef4`)
 
+- **Raised the minimum source offset for multiple images from 0.45 to 0.5**, as offsets below this often look like arcs. With 1,000 images per class, arc and multiple mix-ups on the test set dropped from 42 to 25, and accuracy rose from 92.0% to 94.8%. The test set uses the new range too, so part of this is from the classes being easier to separate.
+
 ## 21 December 2026
 
 ### Fixed

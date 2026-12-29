@@ -77,7 +77,7 @@ def generate (lens, number_of_images, seed, telescope, run):
                   'min_aspect_ratio_source': 0.6,
                   'min_aspect_ratio_baryons': 0.6,
                   'min_aspect_ratio_nfw': 0.6,
-                  'minimum_source_offset_factor': 0.45, # 0.45 - 0.7 gives separate multiple images
+                  'minimum_source_offset_factor': 0.5, # 0.45 - 0.7 gives separate multiple images
                   'maximum_source_offset_factor': 0.7,
                   'max_source_perturbations': 5,
                   'fixed_numpix': True,
