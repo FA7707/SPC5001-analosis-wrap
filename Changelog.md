@@ -1,0 +1,64 @@
+# Changelog
+
+Changes made to this fork of analosis, newest first. Commit hashes are in brackets.
+
+## 29 December 2026
+
+### Fixed
+- **Training always ran on the CPU.** The model and images were never moved to the GPU. Added `hardware()` to `CNN.py`, which picks the best available device, and predictions are copied back to the CPU before being used with numpy. Training times recorded before this are CPU times. (`f58ffcf`)
+- **Image generation was slow for large datasets.** `image_generator.py` rewrote the full image file after every image. It now saves once per class. Generating 1,000 HST rings dropped from 48.3 to 18.6 seconds, with identical images (matching file hashes). (`5d41353`)
+
+### Added
+- Training now keeps the weights from the epoch with the lowest validation cost, instead of the last epoch. (`f58ffcf`)
+
+## 21 December 2026
+
+### Fixed
+- **The test split was never used.** 20% of the images were held out but not evaluated. Both the validation and test sets now get a confusion matrix and metrics. (`76a1a85`)
+- **The validation confusion matrix was labelled "Test"** when running `CNN.py` directly. (`76a1a85`)
+
+### Changed
+- Moved the metrics and example image grid into `CNN.py`, so both apps share the same code. (`76a1a85`, `c0404aa`)
+
+## 12 to 18 December 2026
+
+### Changed
+- Added comments and docstrings to the pipeline files. (`e813b07`)
+- Rewrote the README. (`d466751`)
+
+## 25 to 26 November 2026
+
+### Added
+- Roman telescope support, with three bands stacked into one image and a brightness offset for each band. (`ead36cd`)
+- Training app that generates images, exports them and trains the CNN, with inputs for the learning rate and number of epochs. (`675785f`, `473d3ca`, `8a8e11c`)
+- Telescope choice in the evaluation app. (`ead36cd`)
+
+### Changed
+- Split `CNN.py` into functions that can be imported. (`6dec91f`)
+- Both apps now share the same image generation, export and model code, instead of each having its own copy. (`675785f`, `e20779e`)
+- Training and testing files are saved separately, so they no longer overwrite each other. (`473d3ca`)
+
+## 18 November 2026
+
+### Fixed
+- **chainconsumer crashed with current scipy**, because it imports functions that scipy has removed. Added a compatibility fix in `analysis/__init__.py`. (`46a9e72`)
+- **Lensed images did not fit inside the 100x100 cutout.** Lowered the mean baryonic mass from 2e11 to 1e11. (`46a9e72`)
+- **Export failed if the labels folder did not exist.** `export.py` now creates it. (`650084b`)
+
+### Added
+- `requirements.txt`, with lenstronomy pinned to 1.14.0. (`a5dd00d`)
+- Image generation scripts for each class, with the dark matter halo centred on the lens galaxy. (`9d3269b`)
+- `export.py`, which saves each image with its class, `u` value and Einstein radius. (`46a9e72`, `f6c8665`)
+- First CNN, saving its weights, noise value and results. (`6737052`, `7a293f5`)
+- First version of the evaluation app. (`077f96d`)
+
+## 11 November 2026
+
+### Fixed
+- **Setting `lens_light` to `False` crashed.** Lens light is now only passed in when it is switched on. (`52da1a7`)
+- **Plotting failed with current matplotlib.** Replaced the removed `get_cmap` function and turned off LaTeX text. (`52da1a7`)
+- **The source could not be placed far enough from the lens** to make arcs or multiple images. Removed the cap based on the size of the source. (`52da1a7`)
+
+### Added
+- Option to remove the background source, used for the non-lens class. (`52da1a7`)
+- Minimum source offset setting, so each class has its own range of `u` values. (`d52a2dc`)

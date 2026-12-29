@@ -60,14 +60,8 @@ if st.button("Test", type="primary", width="stretch"):
     st.success("Images exported")
     # 3. load the images and the trained model
     with st.spinner("Testing images"):
-        # use the GPU if there is one (cuda = Nvidia, mps = Apple), otherwise the CPU
-        if torch.cuda.is_available():
-            device = torch.device("cuda")  
-        elif torch.backends.mps.is_available():
-            device = torch.device("mps")       
-        else:
-            device = torch.device("cpu")
-
+        # use the GPU if there is one (cuda = Nvidia, xpu = Intel, mps = Apple), otherwise the CPU
+        device = CNN.hardware()
         X_prescaled, y = CNN.load_files(run)
         noise = CNN.load_noise() # use the noise from training so the test images are scaled the same way
         X = CNN.preprocessing(X_prescaled, noise)

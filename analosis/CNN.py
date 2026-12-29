@@ -212,7 +212,7 @@ def result_metrics(actual, preds):
     recall = metrics.recall_score(actual, preds, average=None)
     f1 = metrics.f1_score(actual, preds, average=None)
     results = pd.DataFrame({"Precision": precision, "Recall": recall, "F1 score": f1}, index=["Ring", "Arc_lens", "Multi_lens", "Non_lens"])
-    results = results.round(1)
+    results = results.round(3)
     return(accuracy, results)
 
 def image_examples(X, y):
@@ -232,7 +232,7 @@ def hardware():
     elif torch.xpu.is_available():
         device = torch.device("xpu")    # Runs the model on an Intel GPU                
     elif torch.backends.mps.is_available():
-        device = torch.device("mps")    # Runs the model on an NPU
+        device = torch.device("mps")    # Runs the model on a Mac GPU
     else:
         device = torch.device("cpu")    # Runs the model on a CPU
     return device
@@ -244,7 +244,8 @@ if __name__ == "__main__":
     X = preprocessing(X_prescaled, noise)
     X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = tensors(X, y)
     cnn = build_model()
-    cnn, J_train, J_val, acc_train, acc_val = train(cnn, X_train_t, y_train_t, X_val_t, y_val_t)
+
+    cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = train(cnn, X_train_t, y_train_t, X_val_t, y_val_t)
     
     matrix_fig_val, actual_val, pred_val = matrix(X_val_t, y_val, cnn, "Validation")
     matrix_fig_test, actual_test, pred_test = matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test")
