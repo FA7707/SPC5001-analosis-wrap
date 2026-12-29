@@ -65,8 +65,8 @@ if st.button("Test", type="primary", width="stretch"):
         X_prescaled, y = CNN.load_files(run)
         noise = CNN.load_noise() # use the noise from training so the test images are scaled the same way
         X = CNN.preprocessing(X_prescaled, noise)
-        X_test = torch.tensor(X[:, None], dtype=torch.float32).to(device) # add the channel dimension and move to the device
-        cnn = CNN.build_model()
+        X_test = torch.tensor(X, dtype=torch.float32).to(device) # add the channel dimension and move to the device
+        cnn = CNN.build_model(X.shape[1])
         load = torch.load("evaluation/Model_weights.pt", map_location=(device), weights_only=True,) # weights saved by the last training run
         cnn.load_state_dict(load)
         cnn.to(device)

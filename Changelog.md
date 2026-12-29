@@ -17,13 +17,15 @@ Changes made to this fork of analosis, newest first. Commit hashes are in bracke
 - **Precision, recall and F1 were rounded too much.** They were shown to 1 decimal place, which hid small differences. They now use 3. (`460cef4`)
 
 ### Added
+- **The CNN now accepts images with any number of bands.** It reads the number of bands from the images, so it can train on Roman's three-band images as well as HST. With 1,000 images per class, Roman reached 97.5% on the test set, compared with 94.8% for HST.
+- Three-band images are shown in colour in both apps.
 - Training now keeps the weights from the epoch with the lowest validation cost, instead of the last epoch. (`f58ffcf`)
 - This changelog. (`460cef4`)
 
 ### Changed
+- **Raised the minimum source offset for multiple images from 0.45 to 0.5**, as offsets below this often look like arcs. With 1,000 images per class, arc and multiple mix-ups on the test set dropped from 42 to 25, and accuracy rose from 92.0% to 94.8%. The test set uses the new range too, so part of this is from the classes being easier to separate. (`a150e05`)
 - `evaluation.py` now uses the shared `hardware()` function, which also adds Intel GPU support. (`460cef4`)
-
-- **Raised the minimum source offset for multiple images from 0.45 to 0.5**, as offsets below this often look like arcs. With 1,000 images per class, arc and multiple mix-ups on the test set dropped from 42 to 25, and accuracy rose from 92.0% to 94.8%. The test set uses the new range too, so part of this is from the classes being easier to separate.
+- Updated the README with the new results, GPU setup and offset range. (`a82b5e8`)
 
 ## 21 December 2026
 

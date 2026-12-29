@@ -76,7 +76,7 @@ if st.button("Train", type="primary", width="stretch"):
         noise = CNN.measuring_noise(X_prescaled) # measured on the training images and saved for evaluation.py
         X = CNN.preprocessing(X_prescaled, noise)
         X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = CNN.tensors(X, y)
-        cnn = CNN.build_model()
+        cnn = CNN.build_model(X.shape[1])
         cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = CNN.train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs, lr)
         # 4. show the cost/accuracy curves and the confusion matrix on the validation and test set
         matrix_fig_val, actual_val, pred_val = CNN.matrix(X_val_t, y_val, cnn, "Validation")

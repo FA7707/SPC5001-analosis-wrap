@@ -1,5 +1,6 @@
 """CNN for classifying simulated lens images into Ring, Arc_lens, Multi_lens or Non_lens.
-Loads the exported .npy images, preprocesses them, trains the model and saves the results to evaluation/."""
+Loads the exported .npy images, preprocesses them, trains the model and saves the results to evaluation/.
+Works with any number of bands: images always have the shape (images, bands, height, width)."""
 
 import os
 import numpy as np
@@ -20,27 +21,31 @@ def load_files(run):
     class_ = {'Ring': 0, 'Arc_lens' : 1, 'Multi_lens' : 2, 'Non_lens' : 3} # class name -> label number
     for i in df['Filename']:
         file = f"results/images/{run}/" + i
-        images.append(np.load(file))
+        loaded_image = np.load(file)
+        if loaded_image.ndim == 2: # one-band images (HST) are saved without a band dimension
+            loaded_image = loaded_image[None] # add it: (height, width) -> (1, height, width)
+        images.append(loaded_image)
     y = np.array(df.Class.map(class_))
-    X_prescaled = np.stack(images) # stack into one array of shape (number of images, height, width)
+    X_prescaled = np.stack(images) # stack into one array of shape (number of images, bands, height, width)
     return X_prescaled, y
 
 def measuring_noise(X_prescaled):
     """Estimate the background noise from the training images and save it to noise.csv,
-    so the test images can be scaled by the same value later."""
+    so the test images can be scaled by the same value later. One value is used for all the bands."""
     os.makedirs(path, exist_ok=True)
-    noise = np.std(X_prescaled[:, :10, : 10]) # top left 10x10 corner of every image, which should be empty sky
+    noise = np.std(X_prescaled[:, :, :10, : 10]) # top left 10x10 corner of every image and band, which should be empty sky
     df_noise = pd.DataFrame()
     df_noise['Noise'] = [noise]
     df_noise.to_csv(os.path.join(path,'noise.csv'), index=False)
     return noise
     
 def preprocessing(X_prescaled, noise):
-    """Scale the images by the noise, stretch them with arcsinh, then normalise each image."""
+    """Scale the images by the noise, stretch them with arcsinh, then normalise each image.
+    The bands in an image are normalised together, so the colour (brightness between bands) is kept."""
     scaled = X_prescaled / noise # brightness in units of the noise
     stretched = np.arcsinh(scaled) # squashes the bright lens centre so the faint arcs/rings still show up
-    m = stretched.mean(axis=(1, 2), keepdims=True) # mean of each image
-    s = stretched.std(axis=(1, 2), keepdims=True) # standard deviation of each image
+    m = stretched.mean(axis=(1, 2, 3), keepdims=True) # mean of each image, over its bands, height and width
+    s = stretched.std(axis=(1, 2, 3), keepdims=True) # standard deviation of each image
     normed = (stretched - m) / s # each image now has mean 0 and std 1
     X = normed
     return X
@@ -56,13 +61,13 @@ def split_data(X, y, frac_train=0.6, frac_val=0.2, seed=343):
 
 
 def tensors(X, y):
-    """Split the data and turn each set into PyTorch tensors.
+    """Split the data, turn each set into PyTorch tensors and move them to the GPU if there is one.
     Also returns y_val as a numpy array for the confusion matrix."""
     device = hardware()
     X_train, y_train, X_val, y_val, X_test, y_test = split_data(X, y)
-    X_train_t = torch.tensor(X_train[:, None], dtype=torch.float32).to(device) # [:, None] adds the channel dimension -> (n, 1, height, width)
-    X_val_t = torch.tensor(X_val[:, None], dtype=torch.float32).to(device)
-    X_test_t = torch.tensor(X_test[:, None], dtype=torch.float32).to(device)
+    X_train_t = torch.tensor(X_train, dtype=torch.float32).to(device) # already (n, bands, height, width), which is what the CNN expects
+    X_val_t = torch.tensor(X_val, dtype=torch.float32).to(device)
+    X_test_t = torch.tensor(X_test, dtype=torch.float32).to(device)
     y_train_t = torch.tensor(y_train, dtype=torch.long).to(device) # CrossEntropyLoss needs the labels as integers
     y_val_t = torch.tensor(y_val, dtype=torch.long).to(device)
     y_test_t = torch.tensor(y_test, dtype=torch.long).to(device)
@@ -72,14 +77,16 @@ def tensors(X, y):
 def accuracy(model, X_t, y_t):
     """Fraction of images classified correctly (predicted class = the one with the highest score)."""
     with torch.no_grad():
-        y_pred = (model(X_t).cpu().numpy().argmax(axis = 1))
+        y_pred = (model(X_t).cpu().numpy().argmax(axis = 1)) # .cpu() because numpy can't read from the GPU
     return np.mean(y_pred == y_t.cpu().numpy())
 
 def train_model(model, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, loss_fn, n_epochs, batch_size=32):
     """Mini-batch training on the training and validation tensors passed in.
-    Returns lists of the training cost, validation cost, training accuracy and validation accuracy after each epoch."""
+    The model finishes with the weights from its best epoch (lowest validation cost), not the last one.
+    Returns lists of the training cost, validation cost, training accuracy and validation accuracy after each epoch,
+    plus the best validation cost and the epoch it came from."""
     J_train, J_val, acc_train, acc_val = [], [], [], []
-    best_cost = float('inf')
+    best_cost = float('inf') # starts at infinity so the first epoch always beats it
     best_epoch = 0
     n = len(X_train_t)
     for epoch in range(n_epochs):
@@ -104,11 +111,12 @@ def train_model(model, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, loss_f
         acc_train.append(accuracy(model, X_train_t, y_train_t))
         acc_val.append(accuracy(model, X_val_t, y_val_t))
         
+        # keep a copy of the weights whenever the validation cost reaches a new low
         if J_val[-1] < best_cost:
             best_cost = J_val[-1]
-            best_epoch = epoch + 1
-            best_weights = copy.deepcopy(model.state_dict())
-    model.load_state_dict(best_weights)
+            best_epoch = epoch + 1 # epoch counts from 0
+            best_weights = copy.deepcopy(model.state_dict()) # deepcopy, otherwise it would keep changing as training carries on
+    model.load_state_dict(best_weights) # go back to the best epoch
             
             
     return J_train, J_val, acc_train, acc_val, best_cost, best_epoch
@@ -133,13 +141,14 @@ def count_parameters(model):
     """Total number of weights and biases in the model."""
     return sum(p.numel() for p in model.parameters())
 
-def build_model():
-    """Build the CNN: 3 conv blocks (8 -> 16 -> 32 filters), then 2 linear layers giving a score for each of the 4 classes."""
+def build_model(n_bands):
+    """Build the CNN: 3 conv blocks (8 -> 16 -> 32 filters), then 2 linear layers giving a score for each of the 4 classes.
+    n_bands is the number of bands in each image (1 for HST, 3 for Roman)."""
     device = hardware()
     torch.manual_seed(0) # set the random number generator to a known state, so that the convolutional filters are the same each time
     # each block: 3x3 convolution, ReLU, then max pooling to halve the image size
     block1 = nn.Sequential(
-        nn.Conv2d(1, 8, kernel_size=3, padding=1),  
+        nn.Conv2d(n_bands, 8, kernel_size=3, padding=1), # the only layer that depends on the number of bands
         nn.ReLU(),
         nn.MaxPool2d(2))
     
@@ -154,12 +163,12 @@ def build_model():
         nn.MaxPool2d(2))
     # AdaptiveMaxPool2d(3) shrinks the output to 3x3 whatever the image size, so 32 x 3 x 3 = 288 inputs to the first linear layer
     cnn = nn.Sequential(block1, block2, block3, nn.AdaptiveMaxPool2d(3), nn.Flatten(), nn.Linear(288,32), nn.ReLU(), nn.Linear(32,4))
-    cnn = cnn.to(device)
+    cnn = cnn.to(device) # the model has to be on the same device as the images
     return(cnn)
     
 def train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs = 100, lr = 0.002):
     """Train the CNN with Adam and cross entropy loss.
-    Saves the cost/accuracy per epoch to Model_values.csv and the weights to Model_weights.pt."""
+    Saves the cost/accuracy per epoch to Model_values.csv and the best epoch's weights to Model_weights.pt."""
     optimiser = torch.optim.Adam(cnn.parameters(), lr)
     J_train, J_val, acc_train, acc_val, best_cost, best_epoch = train_model(cnn, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, nn.CrossEntropyLoss(), n_epochs)
     df_values = pd.DataFrame()
@@ -169,6 +178,7 @@ def train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs = 100, lr = 0.00
     df_values['acc_val'] = acc_val
     df_values.to_csv(os.path.join(path,'Model_values.csv'), index=False)
     
+    # these are from the final epoch, not the best one
     print(f"final training cost {J_train[-1]:.3f},  final validation cost {J_val[-1]:.3f}")
     print(f"final training accuracy {acc_train[-1]:.3f},  final validation accuracy {acc_val[-1]:.3f}")
     torch.save(cnn.state_dict(), os.path.join(path,'Model_weights.pt')) # evaluation.py loads these weights
@@ -206,9 +216,10 @@ def load_noise():
     return saved_noise 
     
 def result_metrics(actual, preds):
-    '''Outputs the metrics of the model including overall accuracy and precision, recall and F1 based on each class'''
+    """Work out the overall accuracy, and the precision, recall and F1 score for each class.
+    Returns the accuracy and a table of the class scores, rounded to 3 decimal places."""
     accuracy = metrics.accuracy_score(actual, preds)
-    precision = metrics.precision_score(actual, preds, average=None)
+    precision = metrics.precision_score(actual, preds, average=None) # average=None gives one score per class
     recall = metrics.recall_score(actual, preds, average=None)
     f1 = metrics.f1_score(actual, preds, average=None)
     results = pd.DataFrame({"Precision": precision, "Recall": recall, "F1 score": f1}, index=["Ring", "Arc_lens", "Multi_lens", "Non_lens"])
@@ -216,25 +227,32 @@ def result_metrics(actual, preds):
     return(accuracy, results)
 
 def image_examples(X, y):
-    '''Plots the first 10 images from each class'''
+    """Plot the first 10 images from each class, one row per class.
+    Three-band images are shown in colour, anything else shows its first band in greyscale."""
     fig, axs = plt.subplots(4, 10, figsize=(15, 6))
     for row in range(4):
         chosen = X[y == row][:10] # first 10 images of this class
         for col in range(10):
-            axs[row, col].imshow(chosen[col], cmap="bone", origin="lower", vmin=-1, vmax=5)
+            image = chosen[col] # one image, shape (bands, height, width)
+            if image.shape[0] == 3:
+                image = np.moveaxis(image, 0, -1) # imshow needs the bands last: (height, width, bands)
+                image = np.clip((image + 1) / 6, 0, 1) # imshow needs colours between 0 and 1, so -1 becomes 0 and 5 becomes 1
+                axs[row, col].imshow(image, origin="lower") # the bands are saved in red, green, blue order
+            else:
+                axs[row, col].imshow(image[0], cmap="bone", origin="lower", vmin=-1, vmax=5) # same -1 to 5 range as the colour images
             axs[row, col].axis("off")
     return(fig)
     
 def hardware():
-    ''' Selects the hardware the model is going to be trained on'''
+    """Pick the best device available for the model: a GPU if PyTorch can find one, otherwise the CPU."""
     if torch.cuda.is_available():
-        device = torch.device("cuda")   # Runs the model on an Nvidia GPU
+        device = torch.device("cuda")   # Nvidia GPU
     elif torch.xpu.is_available():
-        device = torch.device("xpu")    # Runs the model on an Intel GPU                
+        device = torch.device("xpu")    # Intel GPU
     elif torch.backends.mps.is_available():
-        device = torch.device("mps")    # Runs the model on a Mac GPU
+        device = torch.device("mps")    # Apple GPU
     else:
-        device = torch.device("cpu")    # Runs the model on a CPU
+        device = torch.device("cpu")    # no GPU found
     return device
     
 # running this file directly trains the model without the Streamlit app
@@ -243,7 +261,7 @@ if __name__ == "__main__":
     noise = measuring_noise(X_prescaled)
     X = preprocessing(X_prescaled, noise)
     X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = tensors(X, y)
-    cnn = build_model()
+    cnn = build_model(X.shape[1])
 
     cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = train(cnn, X_train_t, y_train_t, X_val_t, y_val_t)
     
