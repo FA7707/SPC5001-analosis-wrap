@@ -12,6 +12,8 @@ Training time and computational cost will also be compared between the models.
 
 **So far**, the repository has a working pipeline that simulates the images, exports them as a labelled dataset, trains a CNN and tests it on new images. It all runs from two Streamlit apps, so other researchers can use it without writing code. The ViT has not been added yet.
 
+Bug fixes and changes are recorded in [Changelog.md](Changelog.md).
+
 ---
 
 ## Where this code comes from
@@ -29,8 +31,10 @@ The original licence is kept in `LICENSE`.
 1. **Generate:** `image_settings.py` runs analosis to simulate images for each of the four classes.
 2. **Export:** `export.py` saves each image as a `.npy` file and writes one labels CSV.
 3. **Preprocess:** `CNN.py` divides the images by the measured noise, applies an arcsinh stretch to bring out faint arcs and rings, then normalises each image.
-4. **Train:** `Training.py` trains the CNN and shows the cost curves, confusion matrix and metrics for the validation set.
+4. **Train:** `Training.py` trains the CNN, keeps the weights from the epoch with the lowest validation cost, and shows the cost curves, confusion matrices and metrics for the validation and test sets.
 5. **Test:** `evaluation.py` generates new images with different seeds and tests the saved model on them.
+
+The CNN runs on a GPU if PyTorch can find one (Nvidia, Intel or Apple), and on the CPU if not. Image generation always runs on the CPU, because lenstronomy is based on numpy.
 
 ### How the lens types are set
 
@@ -40,7 +44,7 @@ The lens type is controlled by `u` = source offset ÷ Einstein radius:
 |---|---|
 | Einstein ring | 0 to 0.15 |
 | Arc | 0.25 to 0.35 |
-| Multiple images | 0.45 to 0.7 |
+| Multiple images | 0.5 to 0.7 |
 | Non-lens | No background source |
 
 These boundaries are approximate, because the shape also depends on the lens ellipticity and the source size. Some images near a boundary can look like the neighbouring class.
@@ -58,23 +62,24 @@ These boundaries are approximate, because the shape also depends on the lens ell
 
 ## Results so far
 
-The CNN has 15,268 parameters. It was trained on simulated HST images, using a dataset of 500 images per class split 60/20/20 into training, validation and test sets.
+The CNN has 15,268 parameters. It was trained on simulated HST images, using a dataset of 1,000 images per class split 60/20/20 into training, validation and test sets.
 
 | Dataset | Images | Accuracy |
 |---|---|---|
-| Validation set | 400 | 91.0% |
-| New images generated with different seeds | 80 | 91.2% |
+| Validation set | 800 | 95.1% |
+| Test set | 800 | 94.8% |
+| New images generated with different seeds | 800 | 95.2% |
 
-Results for each class on the validation set:
+Results for each class on the new images (200 per class):
 
 | Class | Precision | Recall | F1 score |
 |---|---|---|---|
-| Ring | 94.3% | 92.5% | 93.4% |
-| Arc | 85.9% | 78.2% | 81.9% |
-| Multiple images | 86.7% | 93.8% | 90.1% |
-| Non-lens | 96.9% | 100% | 98.4% |
+| Ring | 0.960 | 0.960 | 0.960 |
+| Arc | 0.898 | 0.920 | 0.909 |
+| Multiple images | 0.959 | 0.930 | 0.944 |
+| Non-lens | 0.995 | 1.000 | 0.998 |
 
-Arcs are the hardest class, and the most common mistake is predicting an arc as multiple images. All of these results are on simulated images. The model has not been tested on real data yet.
+Arcs are the hardest class, as they can be mistaken for both rings and multiple images. The classes are set by the source offset, so some images near a boundary look like the neighbouring class. All of these results are on simulated images. The model has not been tested on real data yet.
 
 The files in `analosis/evaluation/` are overwritten on every run, so they may not match the results above.
 
@@ -90,6 +95,7 @@ The files in `analosis/evaluation/` are overwritten on every run, so they may no
 | `analosis/image/image_generator.py` | Added a `'source'` option to `image_settings` (`False` = no background galaxy) | Generates the non-lens class: the lens galaxy alone, with no lensed source |
 | `analosis/image/image_generator.py` | Lens light is only passed in when `lens_light` is `True` | Setting `lens_light: False` previously crashed |
 | `analosis/image/image_generator.py` | Added the Roman telescope, with three bands stacked into one image and a brightness offset for each band | Allows colour images, with a redder lens and a bluer source |
+| `analosis/image/image_generator.py` | Images are saved once per class instead of after every image | Makes generating large datasets much faster (2,000 images dropped from 150 to 31 seconds) |
 | `analosis/image/baryons.py` | Lowered the mean baryonic mass from 2e11 to 1e11 | Keeps the lensed images inside the 100x100 pixel cutout |
 | `analosis/analysis/plots.py` | Replaced `matplotlib.cm.get_cmap` with `matplotlib.colormaps[...]`, and turned off `usetex` | Compatibility with current matplotlib, and no LaTeX install needed |
 | `analosis/analysis/__init__.py` | Added a compatibility fix for chainconsumer | Old versions of chainconsumer import functions that have been removed from scipy |
@@ -102,7 +108,7 @@ The files in `analosis/evaluation/` are overwritten on every run, so they may no
 |---|---|---|
 | `analosis/image_settings.py` | Sets the image settings for each class and runs analosis, using the telescope, seed and number of images chosen in the Streamlit apps. | Keeps the settings in one place instead of hardcoding them into each app, and makes it easier to add more telescopes. |
 | `analosis/export.py` | Calculates `u` for each image, saves the images with clear filenames, and writes the filename, class, `u` value and Einstein radius to one labels CSV. | Turns the raw analosis output into a clean, organised dataset that the rest of the pipeline can load. |
-| `analosis/CNN.py` | Loads the images, preprocesses them using the measured noise, splits them into training, validation and test sets, and converts them to PyTorch tensors. It then trains a CNN with three convolutional layers (kernel size 3, padding 1), using random rotations and flips as augmentation, and plots the cost curves and confusion matrix. | Contains the main model of the project so far. It is split into functions so that both apps use the same code. |
+| `analosis/CNN.py` | Loads the images, preprocesses them using the measured noise, splits them into training, validation and test sets, and converts them to PyTorch tensors on the best available device. It then trains a CNN with three convolutional layers (kernel size 3, padding 1), using random rotations and flips as augmentation, and produces the cost curves, confusion matrices and metrics. | Contains the main model of the project so far. It is split into functions so that both apps use the same code. |
 | `analosis/Training.py` | A Streamlit app that generates a training set, exports it and trains the CNN. The user chooses the telescope, number of images, seeds, learning rate and number of epochs. | Trains the model that will act as the benchmark for this project, and lets researchers try their own settings and train a CNN for their own use case. |
 | `analosis/evaluation.py` | A Streamlit app that generates a new test set and runs the CNN weights saved by `Training.py` on it. It shows the accuracy, precision, recall, F1 score and a confusion matrix. | Tests the model on images it hasn't seen. It will eventually accept uploaded images, so researchers can find out whether their image contains a lens and what type it is. |
 
@@ -110,17 +116,28 @@ The files in `analosis/evaluation/` are overwritten on every run, so they may no
 
 ## Setup (Windows / PowerShell)
 
-Run these from the top folder of the repository:
+**1.** Run these from the top folder of the repository:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-pip install torch streamlit scikit-learn
+pip install streamlit scikit-learn
 New-Item -ItemType Directory -Force analosis\results\datasets
 ```
 
 The last line creates the folder where analosis saves its images.
+
+**2.** Install PyTorch using the command from the [PyTorch install page](https://pytorch.org/get-started/locally/). Choose your operating system, Pip, and the CUDA version for your Nvidia GPU, or CPU if you don't have one. A plain `pip install torch` may install a version that can't use your GPU.
+
+**3.** Check which device the CNN will use:
+
+```powershell
+cd analosis
+python -c "import CNN; print(CNN.hardware())"
+```
+
+This prints `cuda` for an Nvidia GPU, `xpu` for an Intel GPU, `mps` for an Apple GPU, or `cpu`.
 
 **Version note:** lenstronomy is pinned to 1.14.0. Version 1.14.1 renamed `SimAPI`'s `numpix` argument to `num_pix`, which breaks analosis.
 
@@ -184,12 +201,13 @@ After editing any `.py` file in `analosis`, **restart the notebook kernel**, bec
 - [x] CNN training and evaluation on simulated HST images
 - [x] Streamlit apps for training and testing
 - [x] Three-band Roman image generation
+- [x] GPU support for training and testing
+- [x] Reduce the overlap between the arc and multiple-image classes
 
 **Next**
 
 - [ ] Adapt the CNN to accept images with any number of bands
 - [ ] Simulated Euclid images
-- [ ] Reduce the overlap between the arc and multiple-image classes
 - [ ] Fine-tune a pretrained ViT, with a pretrained ResNet as a second baseline
 - [ ] Compare the CNN, ResNet and ViT
 - [ ] Test on real Euclid data
