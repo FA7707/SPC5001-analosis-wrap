@@ -6,10 +6,22 @@ Changes made to this fork of analosis, newest first. Commit hashes are in bracke
 
 ### Fixed
 - **Training always ran on the CPU.** The model and images were never moved to the GPU. Added `hardware()` to `CNN.py`, which picks the best available device, and predictions are copied back to the CPU before being used with numpy. Training times recorded before this are CPU times. (`f58ffcf`)
-- **Image generation was slow for large datasets.** `image_generator.py` rewrote the full image file after every image. It now saves once per class. Generating 1,000 HST rings dropped from 48.3 to 18.6 seconds, with identical images (matching file hashes). (`5d41353`)
+- **Image generation was slow for large datasets.** `image_generator.py` rewrote the full image file after every image. It now saves once per class. The images are identical (matching file hashes for 1,000 images). (`5d41353`)
+
+  | HST ring images | Before | After | Speed-up |
+  |---|---|---|---|
+  | 1,000 | 48.3 s | 18.6 s | 2.6 times faster |
+  | 2,000 | 150.1 s | 31.2 s | 4.8 times faster |
+
+- **Running `CNN.py` directly crashed after training.** `train()` returned two new values that the `__main__` block did not expect. (`460cef4`)
+- **Precision, recall and F1 were rounded too much.** They were shown to 1 decimal place, which hid small differences. They now use 3. (`460cef4`)
 
 ### Added
 - Training now keeps the weights from the epoch with the lowest validation cost, instead of the last epoch. (`f58ffcf`)
+- This changelog. (`460cef4`)
+
+### Changed
+- `evaluation.py` now uses the shared `hardware()` function, which also adds Intel GPU support. (`460cef4`)
 
 ## 21 December 2026
 
