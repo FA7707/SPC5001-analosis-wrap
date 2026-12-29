@@ -77,11 +77,11 @@ if st.button("Train", type="primary", width="stretch"):
         X = CNN.preprocessing(X_prescaled, noise)
         X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = CNN.tensors(X, y)
         cnn = CNN.build_model()
-        cnn, J_train, J_val, acc_train, acc_val = CNN.train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs, lr)
+        cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = CNN.train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs, lr)
         # 4. show the cost/accuracy curves and the confusion matrix on the validation and test set
         matrix_fig_val, actual_val, pred_val = CNN.matrix(X_val_t, y_val, cnn, "Validation")
         curve_fig_val = CNN.plot_curves(J_train, J_val, acc_train, acc_val, f"CNN ({CNN.count_parameters(cnn)} parameters)")
-        matrix_fig_test, actual_test, pred_test = CNN.matrix(X_test_t, y_test_t.numpy(), cnn, "Test")
+        matrix_fig_test, actual_test, pred_test = CNN.matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test")
         
         st.divider()
         st.pyplot(curve_fig_val)

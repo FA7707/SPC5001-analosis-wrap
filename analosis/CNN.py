@@ -8,6 +8,7 @@ import torch
 import torch.nn as nn
 import pandas as pd
 from sklearn import metrics
+import copy
 BLUE, ORANGE, GREY = "#2a78d6", "#eb6834", "#52514e" # plot colours
 path = "evaluation" # folder where the weights, noise value, CSVs and plots are saved
 
@@ -57,26 +58,29 @@ def split_data(X, y, frac_train=0.6, frac_val=0.2, seed=343):
 def tensors(X, y):
     """Split the data and turn each set into PyTorch tensors.
     Also returns y_val as a numpy array for the confusion matrix."""
+    device = hardware()
     X_train, y_train, X_val, y_val, X_test, y_test = split_data(X, y)
-    X_train_t = torch.tensor(X_train[:, None], dtype=torch.float32) # [:, None] adds the channel dimension -> (n, 1, height, width)
-    X_val_t = torch.tensor(X_val[:, None], dtype=torch.float32)
-    X_test_t = torch.tensor(X_test[:, None], dtype=torch.float32)
-    y_train_t = torch.tensor(y_train, dtype=torch.long) # CrossEntropyLoss needs the labels as integers
-    y_val_t = torch.tensor(y_val, dtype=torch.long)
-    y_test_t = torch.tensor(y_test, dtype=torch.long)
+    X_train_t = torch.tensor(X_train[:, None], dtype=torch.float32).to(device) # [:, None] adds the channel dimension -> (n, 1, height, width)
+    X_val_t = torch.tensor(X_val[:, None], dtype=torch.float32).to(device)
+    X_test_t = torch.tensor(X_test[:, None], dtype=torch.float32).to(device)
+    y_train_t = torch.tensor(y_train, dtype=torch.long).to(device) # CrossEntropyLoss needs the labels as integers
+    y_val_t = torch.tensor(y_val, dtype=torch.long).to(device)
+    y_test_t = torch.tensor(y_test, dtype=torch.long).to(device)
 
     return X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val
 
 def accuracy(model, X_t, y_t):
     """Fraction of images classified correctly (predicted class = the one with the highest score)."""
     with torch.no_grad():
-        y_pred = (model(X_t).numpy().argmax(axis = 1))
-    return np.mean(y_pred == y_t.numpy())
+        y_pred = (model(X_t).cpu().numpy().argmax(axis = 1))
+    return np.mean(y_pred == y_t.cpu().numpy())
 
 def train_model(model, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, loss_fn, n_epochs, batch_size=32):
     """Mini-batch training on the training and validation tensors passed in.
     Returns lists of the training cost, validation cost, training accuracy and validation accuracy after each epoch."""
     J_train, J_val, acc_train, acc_val = [], [], [], []
+    best_cost = float('inf')
+    best_epoch = 0
     n = len(X_train_t)
     for epoch in range(n_epochs):
         perm = torch.randperm(n)                      # a new random order of the training images each epoch
@@ -99,7 +103,15 @@ def train_model(model, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, loss_f
             J_val.append(loss_fn(model(X_val_t), y_val_t).item())
         acc_train.append(accuracy(model, X_train_t, y_train_t))
         acc_val.append(accuracy(model, X_val_t, y_val_t))
-    return J_train, J_val, acc_train, acc_val
+        
+        if J_val[-1] < best_cost:
+            best_cost = J_val[-1]
+            best_epoch = epoch + 1
+            best_weights = copy.deepcopy(model.state_dict())
+    model.load_state_dict(best_weights)
+            
+            
+    return J_train, J_val, acc_train, acc_val, best_cost, best_epoch
 
 def plot_curves(J_train, J_val, acc_train, acc_val, title=""):
     """Plot the cost and accuracy curves for training and validation, and save them as 'Cost curve.png'."""
@@ -123,6 +135,7 @@ def count_parameters(model):
 
 def build_model():
     """Build the CNN: 3 conv blocks (8 -> 16 -> 32 filters), then 2 linear layers giving a score for each of the 4 classes."""
+    device = hardware()
     torch.manual_seed(0) # set the random number generator to a known state, so that the convolutional filters are the same each time
     # each block: 3x3 convolution, ReLU, then max pooling to halve the image size
     block1 = nn.Sequential(
@@ -141,13 +154,14 @@ def build_model():
         nn.MaxPool2d(2))
     # AdaptiveMaxPool2d(3) shrinks the output to 3x3 whatever the image size, so 32 x 3 x 3 = 288 inputs to the first linear layer
     cnn = nn.Sequential(block1, block2, block3, nn.AdaptiveMaxPool2d(3), nn.Flatten(), nn.Linear(288,32), nn.ReLU(), nn.Linear(32,4))
+    cnn = cnn.to(device)
     return(cnn)
     
 def train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs = 100, lr = 0.002):
     """Train the CNN with Adam and cross entropy loss.
     Saves the cost/accuracy per epoch to Model_values.csv and the weights to Model_weights.pt."""
     optimiser = torch.optim.Adam(cnn.parameters(), lr)
-    J_train, J_val, acc_train, acc_val = train_model(cnn, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, nn.CrossEntropyLoss(), n_epochs)
+    J_train, J_val, acc_train, acc_val, best_cost, best_epoch = train_model(cnn, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, nn.CrossEntropyLoss(), n_epochs)
     df_values = pd.DataFrame()
     df_values['J_train'] = J_train
     df_values['J_val'] = J_val
@@ -158,7 +172,7 @@ def train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs = 100, lr = 0.00
     print(f"final training cost {J_train[-1]:.3f},  final validation cost {J_val[-1]:.3f}")
     print(f"final training accuracy {acc_train[-1]:.3f},  final validation accuracy {acc_val[-1]:.3f}")
     torch.save(cnn.state_dict(), os.path.join(path,'Model_weights.pt')) # evaluation.py loads these weights
-    return(cnn, J_train, J_val, acc_train, acc_val)
+    return(cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch)
 
 def matrix(X_val_t, y_val, cnn, title):
     """Predict the classes for a set of images and plot the confusion matrix.
@@ -192,6 +206,7 @@ def load_noise():
     return saved_noise 
     
 def result_metrics(actual, preds):
+    '''Outputs the metrics of the model including overall accuracy and precision, recall and F1 based on each class'''
     accuracy = metrics.accuracy_score(actual, preds)
     precision = metrics.precision_score(actual, preds, average=None)
     recall = metrics.recall_score(actual, preds, average=None)
@@ -201,6 +216,7 @@ def result_metrics(actual, preds):
     return(accuracy, results)
 
 def image_examples(X, y):
+    '''Plots the first 10 images from each class'''
     fig, axs = plt.subplots(4, 10, figsize=(15, 6))
     for row in range(4):
         chosen = X[y == row][:10] # first 10 images of this class
@@ -208,6 +224,18 @@ def image_examples(X, y):
             axs[row, col].imshow(chosen[col], cmap="bone", origin="lower", vmin=-1, vmax=5)
             axs[row, col].axis("off")
     return(fig)
+    
+def hardware():
+    ''' Selects the hardware the model is going to be trained on'''
+    if torch.cuda.is_available():
+        device = torch.device("cuda")   # Runs the model on an Nvidia GPU
+    elif torch.xpu.is_available():
+        device = torch.device("xpu")    # Runs the model on an Intel GPU                
+    elif torch.backends.mps.is_available():
+        device = torch.device("mps")    # Runs the model on an NPU
+    else:
+        device = torch.device("cpu")    # Runs the model on a CPU
+    return device
     
 # running this file directly trains the model without the Streamlit app
 if __name__ == "__main__":
@@ -219,7 +247,7 @@ if __name__ == "__main__":
     cnn, J_train, J_val, acc_train, acc_val = train(cnn, X_train_t, y_train_t, X_val_t, y_val_t)
     
     matrix_fig_val, actual_val, pred_val = matrix(X_val_t, y_val, cnn, "Validation")
-    matrix_fig_test, actual_test, pred_test = matrix(X_test_t, y_test_t.numpy(), cnn, "Test")
+    matrix_fig_test, actual_test, pred_test = matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test")
 
     accuracy_val, results_val = result_metrics(actual_val, pred_val) 
     accuracy_test, results_test = result_metrics(actual_test, pred_test) 
