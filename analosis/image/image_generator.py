@@ -199,15 +199,13 @@ class Image:
 
         if image_settings['telescope'] == 'Roman':  
             # telescope settings for Roman telescope
-            Roman_r = Roman(band='F158', psf_type=psf, survey_mode='wide_area')
-            Roman_g = Roman(band='F129', psf_type=psf, survey_mode='wide_area')
-            Roman_b = Roman(band='F106', psf_type=psf, survey_mode='wide_area')
-            roman = [Roman_r, Roman_g, Roman_b]
+            roman = image_settings.get('bands') or ['F158', 'F129', 'F106']
             roman_band= []
 
             for i in roman:   
-                pixel_size = i.camera['pixel_scale']
-                roman_band.append(i.kwargs_single_band())
+                telescope_band = Roman(band=i, psf_type=psf, survey_mode='wide_area')
+                pixel_size = telescope_band.camera['pixel_scale']
+                roman_band.append(telescope_band.kwargs_single_band())
 
                 
             kwargs_psf = {'psf_type': psf,'fwhm': roman_band[0]['seeing'],'pixel_size': pixel_size,'truncation': 3}
@@ -289,19 +287,20 @@ class Image:
             # simulation API
             if image_settings['telescope'] == 'Roman':
                 band_images = []
-                lens_offset = [-0.5, 0, 0.5]
-                source_offset = [0.5, 0, -0.5]
+                
+                lens_offset = {'F184' : -1.0, 'F158' : -0.5, 'F129' : 0, 'F106' : 0.5, 'F087' : 1.0, 'F062' : 1.5}
+                source_offset = {'F184' : 1.0, 'F158' : 0.5, 'F129' : 0, 'F106' : -0.5, 'F087' : -1.0, 'F062' : -1.5}
                 
                 lens_light_mag = copy.deepcopy(kwargs_lens_light) # backup of kwargs_lens_light as it will be overwritten magnitude2amplitude
                 source_mag = copy.deepcopy(kwargs_source) # backup of kwargs_source as it will be overwritten by magnitude2amplitude
-                
+
                 for b, band in enumerate(roman_band):
                     lens_copy = copy.deepcopy(lens_light_mag ) 
                     source_copy = copy.deepcopy(source_mag) 
                     for layer in lens_copy:
-                        layer['magnitude'] = layer['magnitude'] + lens_offset[b]
+                        layer['magnitude'] = layer['magnitude'] + lens_offset[roman[b]]
                     for layer in source_copy:
-                        layer['magnitude'] = layer['magnitude'] + source_offset[b]
+                        layer['magnitude'] = layer['magnitude'] + source_offset[roman[b]]
                         
                     sim = SimAPI(numpix=numpix, kwargs_single_band=band,
                                  kwargs_model=kwargs_model)

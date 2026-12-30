@@ -7,7 +7,7 @@ import random
 
 cosmology = {'id': 'planck18', 'H0': 67.4, 'Om': 0.315} 
 
-def generate (lens, number_of_images, seed, telescope, run):
+def generate (lens, number_of_images, seed, telescope, run, bands=None):
     """Generate a set of images for one class and save them to results/datasets/.
 
     lens:             'Ring', 'Arc', 'Multiple' or 'Non lens'
@@ -30,6 +30,7 @@ def generate (lens, number_of_images, seed, telescope, run):
                   'a4_max': 0.1, # how boxy/disky it can be
                   'telescope': telescope,
                   'band': None, # only used to pick the JWST source catalogue, the simulated bands are set in image_generator.py
+                  'bands':bands,    
                   'maximum_shear': 0.025, # any larger means gamma_LOS > 0.05 which is challenging for the MCMC (MCMC isn't used here, kept from analosis)
                   'Einstein_radius_min': 0.5, # arcsec, lenses smaller than this are redrawn
                   'min_aspect_ratio_source': 0.6, # how stretched the source, lens light and dark matter halo can be (1 = circle)
@@ -52,6 +53,7 @@ def generate (lens, number_of_images, seed, telescope, run):
                   'a4_max': 0.1,
                   'telescope': telescope,
                   'band': None,
+                  'bands':bands,
                   'maximum_shear': 0.025,
                   'Einstein_radius_min': 0.5,
                   'min_aspect_ratio_source': 0.6,
@@ -72,6 +74,7 @@ def generate (lens, number_of_images, seed, telescope, run):
                   'a4_max': 0.1,
                   'telescope': telescope,
                   'band': None,
+                  'bands':bands,
                   'maximum_shear': 0.025,
                   'Einstein_radius_min': 0.5,
                   'min_aspect_ratio_source': 0.6,
@@ -92,6 +95,7 @@ def generate (lens, number_of_images, seed, telescope, run):
                   'a4_max': 0.1,
                   'telescope': telescope,
                   'band': None,
+                  'bands':bands,
                   'maximum_shear': 0.025,
                   'Einstein_radius_min': 0.5,
                   'min_aspect_ratio_source': 0.6,

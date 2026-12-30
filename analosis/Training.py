@@ -16,8 +16,16 @@ st.markdown("<h1 style='text-align: center;'>Training model</h1>", unsafe_allow_
 # telescope choice
 st.subheader("Telescope")
 telescope = st.segmented_control("", ["Roman", "JWST", "HST"], default="Roman", required=True, label_visibility="collapsed")
-st.divider()
 
+st.subheader("Band")
+if telescope == "Roman":
+    roman_band = st.segmented_control("", ["poo", "JWST", "HST"], default="poo", required=True, label_visibility="collapsed")
+elif telescope == "HST":
+    hst_band = st.segmented_control("", ["poo1", "JWST", "HST"], default="poo1", required=True, label_visibility="collapsed")
+elif telescope == "JWST":
+    jwst_band = st.segmented_control("", ["poo2", "JWST", "HST"], default="poo2", required=True, label_visibility="collapsed")
+
+st.divider()
 # number of images and seed for each class, side by side
 # seeds are different from the ones in evaluation.py so the test images are new
 st.subheader("Dataset")

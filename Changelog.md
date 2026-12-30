@@ -39,7 +39,7 @@ Changes made to this fork of analosis, newest first. Commit hashes are in bracke
 ## 12 to 18 December 2026
 
 ### Changed
-- Added comments and docstrings to the pipeline files. (`e813b07`)
+- Added comments and docstrings to the pipeline files. (`e813b07`)  n 
 - Rewrote the README. (`d466751`)
 
 ## 25 to 26 November 2026
