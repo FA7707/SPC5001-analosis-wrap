@@ -29,14 +29,14 @@ def load_files(run):
     X_prescaled = np.stack(images) # stack into one array of shape (number of images, bands, height, width)
     return X_prescaled, y
 
-def measuring_noise(X_prescaled):
-    """Estimate the background noise from the training images and save it to noise.csv,
+def measuring_noise(X_prescaled, file_name):
+    """Estimate the background noise from the training images and save it to <file_name>noise.csv,
     so the test images can be scaled by the same value later. One value is used for all the bands."""
     os.makedirs(path, exist_ok=True)
     noise = np.std(X_prescaled[:, :, :10, : 10]) # top left 10x10 corner of every image and band, which should be empty sky
     df_noise = pd.DataFrame()
     df_noise['Noise'] = [noise]
-    df_noise.to_csv(os.path.join(path,'noise.csv'), index=False)
+    df_noise.to_csv(os.path.join(path, file_name + 'noise.csv'), index=False)
     return noise
     
 def preprocessing(X_prescaled, noise):
@@ -121,8 +121,8 @@ def train_model(model, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, loss_f
             
     return J_train, J_val, acc_train, acc_val, best_cost, best_epoch
 
-def plot_curves(J_train, J_val, acc_train, acc_val, title=""):
-    """Plot the cost and accuracy curves for training and validation, and save them as 'Cost curve.png'."""
+def plot_curves(J_train, J_val, acc_train, acc_val, file_name, title=""):
+    """Plot the cost and accuracy curves for training and validation, and save them as <file_name>Cost curve.png."""
     fig, axs = plt.subplots(1, 2, figsize=(12, 4))
     # left: cost
     axs[0].plot(J_train, color=BLUE, lw=2, label="training")
@@ -134,7 +134,7 @@ def plot_curves(J_train, J_val, acc_train, acc_val, title=""):
     axs[1].axhline(25, color=GREY, ls=":", lw=1); axs[1].text(len(acc_val) - 1, 30, "guessing", ha="right", va="top", color=GREY)
     axs[1].set_xlabel("epoch"); axs[1].set_ylabel("accuracy (%)"); axs[1].set_ylim(20, 102); axs[1].legend()
     fig.suptitle(title); plt.tight_layout()
-    plt.savefig(os.path.join(path,'Cost curve.png'), dpi=300)
+    plt.savefig(os.path.join(path, file_name + 'Cost curve.png'), dpi=300)
     return fig
 
 def count_parameters(model):
@@ -166,9 +166,10 @@ def build_model(n_bands):
     cnn = cnn.to(device) # the model has to be on the same device as the images
     return(cnn)
     
-def train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs = 100, lr = 0.002):
+def train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, file_name, n_epochs = 100, lr = 0.002):
     """Train the CNN with Adam and cross entropy loss.
-    Saves the cost/accuracy per epoch to Model_values.csv and the best epoch's weights to Model_weights.pt."""
+    Saves the cost/accuracy per epoch to <file_name>values.csv and the best epoch's weights to <file_name>weights.pt.
+    file_name is the start of every file saved for this model, e.g. 'Roman_Wide_area_'."""
     optimiser = torch.optim.Adam(cnn.parameters(), lr)
     J_train, J_val, acc_train, acc_val, best_cost, best_epoch = train_model(cnn, X_train_t, y_train_t, X_val_t, y_val_t, optimiser, nn.CrossEntropyLoss(), n_epochs)
     df_values = pd.DataFrame()
@@ -176,15 +177,15 @@ def train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs = 100, lr = 0.00
     df_values['J_val'] = J_val
     df_values['acc_train'] = acc_train
     df_values['acc_val'] = acc_val
-    df_values.to_csv(os.path.join(path,'Model_values.csv'), index=False)
+    df_values.to_csv(os.path.join(path, file_name + 'values.csv'), index=False)
     
     # these are from the final epoch, not the best one
     print(f"final training cost {J_train[-1]:.3f},  final validation cost {J_val[-1]:.3f}")
     print(f"final training accuracy {acc_train[-1]:.3f},  final validation accuracy {acc_val[-1]:.3f}")
-    torch.save(cnn.state_dict(), os.path.join(path,'Model_weights.pt')) # evaluation.py loads these weights
+    torch.save(cnn.state_dict(), os.path.join(path, file_name + 'weights.pt')) # evaluation.py loads these weights
     return(cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch)
 
-def matrix(X_val_t, y_val, cnn, title):
+def matrix(X_val_t, y_val, cnn, title, file_name):
     """Predict the classes for a set of images and plot the confusion matrix.
     title is the name of the set (e.g. 'Validation', 'Testing') and is used in the plot and file names.
     Saves the actual vs predicted labels to a CSV and the plot to a PNG."""
@@ -197,7 +198,7 @@ def matrix(X_val_t, y_val, cnn, title):
     df_matrix_values = pd.DataFrame()
     df_matrix_values['Actual'] = actual
     df_matrix_values['Predicted'] = predicted
-    df_matrix_values.to_csv(os.path.join(path,f'Matrix_values_{title}.csv'), index=False)
+    df_matrix_values.to_csv(os.path.join(path,f'{file_name}Matrix_values_{title}.csv'), index=False)
     
     fig, ax = plt.subplots(figsize=(6, 5)) 
     cm_display = metrics.ConfusionMatrixDisplay(confusion_matrix = confusion_matrix, display_labels = ['Ring', 'Arc_lens', 'Multi_lens', 'Non_lens'])
@@ -206,12 +207,12 @@ def matrix(X_val_t, y_val, cnn, title):
     ax.set_xlabel("Predicted label", labelpad=10)
     ax.set_ylabel("True label", labelpad=10)
     plt.tight_layout()
-    plt.savefig(os.path.join(path,f'CNN Confusion Matrix {title}.png'), dpi=300)
+    plt.savefig(os.path.join(path,f'{file_name}CNN_Confusion_Matrix_{title}.png'), dpi=300)
     return (fig, actual, predicted)
 
-def load_noise():
+def load_noise(file_name):
     """Load the noise value saved during training, so test images are scaled the same way."""
-    df = pd.read_csv(os.path.join(path,'noise.csv'))
+    df = pd.read_csv(os.path.join(path, file_name + 'noise.csv'))
     saved_noise = df['Noise'][0]
     return saved_noise 
     
@@ -258,18 +259,18 @@ def hardware():
 # running this file directly trains the model without the Streamlit app
 if __name__ == "__main__":
     X_prescaled, y = load_files("Train")
-    noise = measuring_noise(X_prescaled)
+    noise = measuring_noise(X_prescaled, "Name_")
     X = preprocessing(X_prescaled, noise)
     X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = tensors(X, y)
     cnn = build_model(X.shape[1])
 
-    cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = train(cnn, X_train_t, y_train_t, X_val_t, y_val_t)
+    cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, "Name_")
     
-    matrix_fig_val, actual_val, pred_val = matrix(X_val_t, y_val, cnn, "Validation")
-    matrix_fig_test, actual_test, pred_test = matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test")
+    matrix_fig_val, actual_val, pred_val = matrix(X_val_t, y_val, cnn, "Validation", "Name_")
+    matrix_fig_test, actual_test, pred_test = matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test", "Name_")
 
     accuracy_val, results_val = result_metrics(actual_val, pred_val) 
     accuracy_test, results_test = result_metrics(actual_test, pred_test) 
     
-    curve_fig = plot_curves(J_train, J_val, acc_train, acc_val, f"CNN ({count_parameters(cnn)} parameters)")
+    curve_fig = plot_curves(J_train, J_val, acc_train, acc_val, "Name_", f"CNN ({count_parameters(cnn)} parameters)")
     fig = image_examples(X, y)

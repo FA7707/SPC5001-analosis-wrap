@@ -9,22 +9,46 @@ sys.path.append('../') # so the analosis package can be imported from inside the
 import CNN
 from image_settings import generate
 import export
+import os
 
 run = 'Train' # used in the file names so training files don't overwrite the testing ones
 st.markdown("<h1 style='text-align: center;'>Training model</h1>", unsafe_allow_html=True)
 
+survey_list = {"Wide area" : ["F158", "F129", "F106"],
+           "Time domain wide" : ["F158", "F129", "F106", "F087", "F062"],
+           "Time domain deep" : ["F184", "F158", "F129", "F106", "F087"],
+           "Custom" : ["F184", "F158", "F129", "F106", "F087", "F062"]}
+
 # telescope choice
 st.subheader("Telescope")
-telescope = st.segmented_control("", ["Roman", "JWST", "HST"], default="Roman", required=True, label_visibility="collapsed")
+telescope = st.segmented_control("", ["Roman", "HST"], default="Roman", required=True, label_visibility="collapsed")
 
-st.subheader("Band")
+band_ready = True
+
 if telescope == "Roman":
-    roman_band = st.segmented_control("", ["poo", "JWST", "HST"], default="poo", required=True, label_visibility="collapsed")
-elif telescope == "HST":
-    hst_band = st.segmented_control("", ["poo1", "JWST", "HST"], default="poo1", required=True, label_visibility="collapsed")
-elif telescope == "JWST":
-    jwst_band = st.segmented_control("", ["poo2", "JWST", "HST"], default="poo2", required=True, label_visibility="collapsed")
-
+    st.subheader("Band")
+    survey = st.segmented_control("", list(survey_list), default="Wide area", required=True, label_visibility="collapsed")
+    band = survey_list[survey]
+    file_name = "Roman_" + survey.replace(" " , "_") + "_" 
+    
+    if survey == "Custom":
+        custom_band = st.segmented_control("", survey_list["Custom"], selection_mode="multi", default="F184", label_visibility="collapsed")
+        band = [i for i in survey_list["Custom"] if i in custom_band]
+        band_ready = True
+        file_name = "Roman_Custom_"
+        for i in band:
+            file_name += i + "_"
+        
+        if not custom_band:
+            st.warning("Select at least one band")
+            band_ready = False
+        elif "F062" in custom_band and "F184" in custom_band:
+            st.warning("F062 and F184 cannot be used together")
+            band_ready = False 
+else: 
+    band = None
+    file_name = "HST_"
+    
 st.divider()
 # number of images and seed for each class, side by side
 # seeds are different from the ones in evaluation.py so the test images are new
@@ -62,17 +86,38 @@ with epochs:
     st.markdown("**Epochs**")
     n_epochs= st.number_input("Number of Epochs", key="Epochs", min_value=1, max_value=10000, value=100, label_visibility="collapsed")
 
+st.divider()
+st.markdown("**Enter file name**")
+user_input = st.text_input("**Enter file name**", key="file_name", label_visibility="collapsed")
+
+if not user_input:
+    file_ready = False
+    st.warning("Enter a file name")
+
+elif os.path.exists(f"evaluation/{file_name}{user_input}_weights.pt"):
+    file_ready = False
+    st.warning(f"{user_input} already exists please use a different name")
+    
+else: 
+    file_name = file_name + user_input + "_"
+    st.markdown(file_name)
+    file_ready = True
+
+ready = file_ready and band_ready
+
+st.divider()
+
 # everything below only runs when the Train button is pressed
-if st.button("Train", type="primary", width="stretch"):
+if st.button("Train", type="primary", width="stretch", disabled=not ready):
     # 1. generate the images for each class
     with st.spinner("Generating Einstein rings"):
-        generate('Ring', ring, ring_seed, telescope, run)
+        generate('Ring', ring, ring_seed, telescope, run, band)
     with st.spinner("Generating Arc lenses"):
-        generate('Arc', arc_lens, arc_lens_seed, telescope, run)
+        generate('Arc', arc_lens, arc_lens_seed, telescope, run, band)
     with st.spinner("Generating Multiple lenses"):
-        generate('Multiple', multiple_lens, multiple_lens_seed, telescope, run)
+        generate('Multiple', multiple_lens, multiple_lens_seed, telescope, run, band)
     with st.spinner("Generating non lenses"):
-        generate('Non lens', non_lens, non_lens_seed, telescope, run)
+        generate('Non lens', non_lens, non_lens_seed, telescope, run, band)
     st.success("Training images generated")
     # 2. save them as .npy files and a labels CSV
     with st.spinner("Exporting images"):
@@ -81,15 +126,15 @@ if st.button("Train", type="primary", width="stretch"):
     # 3. load, preprocess, split and train
     with st.spinner("Training images"):
         X_prescaled, y = CNN.load_files(run)
-        noise = CNN.measuring_noise(X_prescaled) # measured on the training images and saved for evaluation.py
+        noise = CNN.measuring_noise(X_prescaled, file_name ) # measured on the training images and saved for evaluation.py
         X = CNN.preprocessing(X_prescaled, noise)
         X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = CNN.tensors(X, y)
         cnn = CNN.build_model(X.shape[1])
-        cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = CNN.train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, n_epochs, lr)
+        cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = CNN.train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, file_name, n_epochs, lr)
         # 4. show the cost/accuracy curves and the confusion matrix on the validation and test set
-        matrix_fig_val, actual_val, pred_val = CNN.matrix(X_val_t, y_val, cnn, "Validation")
-        curve_fig_val = CNN.plot_curves(J_train, J_val, acc_train, acc_val, f"CNN ({CNN.count_parameters(cnn)} parameters)")
-        matrix_fig_test, actual_test, pred_test = CNN.matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test")
+        matrix_fig_val, actual_val, pred_val = CNN.matrix(X_val_t, y_val, cnn, "Validation", file_name)
+        curve_fig_val = CNN.plot_curves(J_train, J_val, acc_train, acc_val, file_name, f"CNN ({CNN.count_parameters(cnn)} parameters)")
+        matrix_fig_test, actual_test, pred_test = CNN.matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test", file_name)
         
         st.divider()
         st.pyplot(curve_fig_val)
