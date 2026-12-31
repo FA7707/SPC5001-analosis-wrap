@@ -200,10 +200,15 @@ class Image:
         if image_settings['telescope'] == 'Roman':  
             # telescope settings for Roman telescope
             roman = image_settings.get('bands') or ['F158', 'F129', 'F106']
+            if 'F062' in roman:
+                survey = 'time_domain_wide'
+            elif 'F184' in roman or 'F087' in roman:
+                survey = 'time_domain_deep'
+            else: survey = 'wide_area'
             roman_band= []
 
             for i in roman:   
-                telescope_band = Roman(band=i, psf_type=psf, survey_mode='wide_area')
+                telescope_band = Roman(band=i, psf_type=psf, survey_mode=survey)
                 pixel_size = telescope_band.camera['pixel_scale']
                 roman_band.append(telescope_band.kwargs_single_band())
 
