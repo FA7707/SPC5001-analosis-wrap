@@ -7,18 +7,21 @@ Changes made to this fork of analosis, newest first. Commit hashes are in bracke
 ### Added
 - **Band selection in the training app.** Choose the wide area, time domain wide or time domain deep survey, or pick custom bands. Training is blocked if no bands are picked, or if F062 and F184 are picked together. (`964bf84`)
 - **All six Roman bands now work.** The survey is chosen from the bands, so F062, F087 and F184 can be used as well. (`ff92b98`)
+- **Each model has its own folder**, holding its weights, noise value, settings, and training and testing results. (`69b4aa6`)
+- **The training settings are saved with each model** in `settings.json`: telescope, bands, images, seeds, epochs, learning rate and best epoch. (`d0777a6`)
+- **The evaluation app lets you pick a saved model.** It reads the telescope and bands from the model's settings, so the test images always match the ones it was trained on. (`287da0e`)
 - **First single-band Roman result.** With 1,000 images per class, F158 on its own reached 84.2% on the test set, compared with 97.5% for F158, F129 and F106 together.
 
 ### Changed
-- **Each model is saved under its own name**, along with its noise value, plots and results. (`964bf84`)
 - Custom bands are always put in the same order (reddest to bluest), whatever order they are clicked in. The CNN only knows the bands by their position, so the order has to match between training and testing. (`964bf84`)
-- Removed JWST from the training app, as it needs a catalogue file that isn't in the repository. (`964bf84`)
+- Removed JWST from both apps, as it needs a catalogue file that isn't in the repository. (`964bf84`, `287da0e`)
+- Cleared out the old results, which were all saved in one folder. The models are being retrained. (`69b4aa6`)
 
 ### Fixed
-- **Every training run overwrote the last model.** Training is now blocked if the model name is already taken. (`964bf84`)
-
-### Known issues
-- `evaluation.py` doesn't work with the new model names yet.
+- **Every training run overwrote the last model.** Models are now saved under the name the user gives them, and training is blocked if that name is already taken. (`964bf84`)
+- **Older models could be tested with the wrong noise value**, as there was only one noise file and it was replaced on every run. Each model now keeps its own. (`964bf84`)
+- **Git was ignoring the noise and results files in the new model folders**, so anyone cloning the repository could not have tested the models. Updated `.gitignore`. (`69b4aa6`)
+- The evaluation app no longer crashes if there are no saved models, or if a training run was stopped before it finished. (`287da0e`, `b9a5647`)
 
 ## 30 December 2026
 
