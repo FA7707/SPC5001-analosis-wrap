@@ -16,7 +16,8 @@ run = 'Test' # used in the file names so testing files don't overwrite the train
 st.markdown("<h1 style='text-align: center;'>Testing model</h1>", unsafe_allow_html=True)
 
 st.subheader("Model")
-names = [f.replace("_settings.json", "") for f in os.listdir("evaluation") if f.endswith("_settings.json")]
+os.makedirs("evaluation", exist_ok=True)
+names = [f for f in os.listdir("evaluation") if os.path.exists(f"evaluation/{f}/settings.json")]
 
 if not names:
     st.warning("No models yet, make one first")
@@ -24,12 +25,12 @@ if not names:
     
 choice = st.selectbox("Model", names, label_visibility="collapsed")
 
-with open(f"evaluation/{choice}_settings.json", "r") as file:
+with open(f"evaluation/{choice}/settings.json", "r") as file:
     settings = json.load(file)
 
 telescope = settings["Telescope"]
 band = settings["Band"]
-file_name = settings["File name"]
+file_name = choice + "/"
 st.divider()
 
 # number of images and seed for each class
@@ -58,6 +59,7 @@ with non_col:
 
 # everything below only runs when the Test button is pressed
 if st.button("Test", type="primary", width="stretch"):
+    os.makedirs(f"evaluation/{choice}/Testing_results", exist_ok=True)
     # 1. generate the test images for each class
     with st.spinner("Generating Einstein rings"):
         generate('Ring', ring, ring_seed, telescope, run, band)
@@ -79,7 +81,7 @@ if st.button("Test", type="primary", width="stretch"):
         X_prescaled, y = CNN.load_files(run)
         noise = CNN.load_noise(file_name) # use the noise from training so the test images are scaled the same way
         X = CNN.preprocessing(X_prescaled, noise)
-        X_test = torch.tensor(X, dtype=torch.float32).to(device) # add the channel dimension and move to the device
+        X_test = torch.tensor(X, dtype=torch.float32).to(device) # move to the same device as the model
         cnn = CNN.build_model(X.shape[1])
         load = torch.load(f"evaluation/{file_name}weights.pt", map_location=(device), weights_only=True,) # weights saved by the last training run
         cnn.load_state_dict(load)
@@ -87,7 +89,7 @@ if st.button("Test", type="primary", width="stretch"):
         cnn.eval() # evaluation mode, the model isn't being trained here
 
     # 4. confusion matrix on the test images
-    matrix_fig, actual, preds = CNN.matrix(X_test, y, cnn, "Testing", file_name)
+    matrix_fig, actual, preds = CNN.matrix(X_test, y, cnn, "Testing", file_name + "Testing_results/")
     st.pyplot(matrix_fig)
     
     # accuracy for the whole test set, then precision, recall and F1 for each class (as %)
