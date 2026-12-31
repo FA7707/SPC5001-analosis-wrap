@@ -2,6 +2,32 @@
 
 Changes made to this fork of analosis, newest first. Commit hashes are in brackets.
 
+## 31 December 2026
+
+### Added
+- **Band selection in the training app.** Choose the wide area, time domain wide or time domain deep survey, or pick custom bands. Training is blocked if no bands are picked, or if F062 and F184 are picked together. (`964bf84`)
+- **All six Roman bands now work.** The survey is chosen from the bands, so F062, F087 and F184 can be used as well. (`ff92b98`)
+- **First single-band Roman result.** With 1,000 images per class, F158 on its own reached 84.2% on the test set, compared with 97.5% for F158, F129 and F106 together.
+
+### Changed
+- **Each model is saved under its own name**, along with its noise value, plots and results. (`964bf84`)
+- Custom bands are always put in the same order (reddest to bluest), whatever order they are clicked in. The CNN only knows the bands by their position, so the order has to match between training and testing. (`964bf84`)
+- Removed JWST from the training app, as it needs a catalogue file that isn't in the repository. (`964bf84`)
+
+### Fixed
+- **Every training run overwrote the last model.** Training is now blocked if the model name is already taken. (`964bf84`)
+
+### Known issues
+- `evaluation.py` doesn't work with the new model names yet.
+
+## 30 December 2026
+
+### Added
+- The image generator can simulate any list of Roman bands, instead of always using the same three. (`567e3fd`)
+
+### Fixed
+- **Colour offsets were set by a band's position in the list, not by the band itself.** Picking fewer than three bands would have given some of them the wrong colour. Each band now has its own offset. The three-band images are unchanged (matching file hashes). (`567e3fd`)
+
 ## 29 December 2026
 
 ### Fixed
@@ -17,8 +43,8 @@ Changes made to this fork of analosis, newest first. Commit hashes are in bracke
 - **Precision, recall and F1 were rounded too much.** They were shown to 1 decimal place, which hid small differences. They now use 3. (`460cef4`)
 
 ### Added
-- **The CNN now accepts images with any number of bands.** It reads the number of bands from the images, so it can train on Roman's three-band images as well as HST. With 1,000 images per class, Roman reached 97.5% on the test set, compared with 94.8% for HST.
-- Three-band images are shown in colour in both apps.
+- **The CNN now accepts images with any number of bands.** It reads the number of bands from the images, so it can train on Roman's three-band images as well as HST. With 1,000 images per class, Roman reached 97.5% on the test set, compared with 94.8% for HST. (`1e502e9`)
+- Three-band images are shown in colour in both apps. (`1e502e9`)
 - Training now keeps the weights from the epoch with the lowest validation cost, instead of the last epoch. (`f58ffcf`)
 - This changelog. (`460cef4`)
 
@@ -39,7 +65,7 @@ Changes made to this fork of analosis, newest first. Commit hashes are in bracke
 ## 12 to 18 December 2026
 
 ### Changed
-- Added comments and docstrings to the pipeline files. (`e813b07`)  n 
+- Added comments and docstrings to the pipeline files. (`e813b07`)
 - Rewrote the README. (`d466751`)
 
 ## 25 to 26 November 2026

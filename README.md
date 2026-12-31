@@ -10,7 +10,7 @@ This repository contains my SPC5001 project. The aim is to compare a convolution
 
 Training time and computational cost will also be compared between the models.
 
-**So far**, the repository has a working pipeline that simulates the images, exports them as a labelled dataset, trains a CNN and tests it on new images. It works for one-band HST images and three-band Roman images, and it all runs from two Streamlit apps, so other researchers can use it without writing code. The ViT has not been added yet.
+**So far**, the repository has a working pipeline that simulates the images, exports them as a labelled dataset, trains a CNN and tests it on new images. It works for HST images and for Roman images in any valid combination of six bands. It all runs from two Streamlit apps, so other researchers can use it without writing code. The ViT has not been added yet.
 
 Bug fixes and changes are recorded in [Changelog.md](Changelog.md).
 
@@ -28,11 +28,11 @@ The original licence is kept in `LICENSE`.
 
 ## How the pipeline works
 
-1. **Generate:** `image_settings.py` runs analosis to simulate images for each of the four classes.
+1. **Generate:** `image_settings.py` runs analosis to simulate images for each of the four classes, using the chosen telescope and bands.
 2. **Export:** `export.py` saves each image as a `.npy` file and writes one labels CSV.
 3. **Preprocess:** `CNN.py` divides the images by the measured noise, applies an arcsinh stretch to bring out faint arcs and rings, then normalises each image. All the bands in an image are normalised together, so the colour is kept.
-4. **Train:** `Training.py` trains the CNN, keeps the weights from the epoch with the lowest validation cost, and shows the cost curves, confusion matrices and metrics for the validation and test sets.
-5. **Test:** `evaluation.py` generates new images with different seeds and tests the saved model on them.
+4. **Train:** `Training.py` trains the CNN, keeps the weights from the epoch with the lowest validation cost, and shows the cost curves, confusion matrices and metrics for the validation and test sets. Each model is saved under its own name.
+5. **Test:** `evaluation.py` generates new images with different seeds and tests a saved model on them.
 
 The CNN reads the number of bands from the images, so the same code works for any telescope.
 
@@ -53,41 +53,66 @@ These boundaries are approximate, because the shape also depends on the lens ell
 
 ### Telescopes
 
-| Telescope | Image generation | CNN training and testing |
+| Telescope | Image generation | CNN training |
 |---|---|---|
 | HST | Working, one band (F160W) | Working |
-| Roman | Working, three bands (F158, F129, F106) stacked into one image | Working |
+| Roman | Working, any valid combination of six bands | Working |
 | JWST | Not working, it needs a catalogue file that isn't in the repository | Not yet |
 | Euclid | Planned | Planned |
+
+### Roman bands
+
+The training app has three surveys to choose from, or a custom option for picking your own bands:
+
+| Option | Bands |
+|---|---|
+| Wide area | F158, F129, F106 |
+| Time domain wide | F158, F129, F106, F087, F062 |
+| Time domain deep | F184, F158, F129, F106, F087 |
+| Custom | Any of the six, except F062 and F184 together |
+
+For custom bands, the survey is worked out from the bands picked:
+
+| Bands picked | Survey used |
+|---|---|
+| Only F158, F129 or F106 | Wide area |
+| Includes F062 | Time domain wide |
+| Includes F184 or F087, but not F062 | Time domain deep |
+| F062 and F184 together | Not allowed, as no Roman survey uses both |
+
+The survey sets the exposure time, so the same band can look noisier in one survey than in another. Keep to the same survey when comparing different numbers of bands.
+
+**Colour offsets:** analosis gives each galaxy one brightness, so an offset is added for each band to make the lens redder and the source bluer. These offsets are simple assumptions, not measured galaxy colours, and the source is probably bluer than in real life.
 
 ---
 
 ## Results so far
 
-The same CNN design was trained separately on simulated HST and Roman images, using 1,000 images per class split 60/20/20 into training, validation and test sets. It has 15,268 parameters for HST (one band) and 15,412 for Roman (three bands).
+The same CNN design was trained separately on each dataset, using 1,000 images per class split 60/20/20 into training, validation and test sets.
 
-| Dataset | Images | HST accuracy | Roman accuracy |
+| Telescope | Bands | Parameters | Validation accuracy | Test accuracy | New images accuracy |
+|---|---|---|---|---|---|
+| Roman | F158, F129, F106 | 15,412 | 98.1% | 97.5% | 97.4% |
+| HST | F160W | 15,268 | 95.1% | 94.8% | 95.2% |
+| Roman | F158 only | 15,268 | 82.9% | 84.2% | Not tested yet |
+
+Each set has 800 images. The new images were generated with different seeds from the training images.
+
+F1 score for each class on the test set:
+
+| Class | Roman, three bands | HST | Roman, F158 only |
 |---|---|---|---|
-| Validation set | 800 | 95.1% | 98.1% |
-| Test set | 800 | 94.8% | 97.5% |
-| New images generated with different seeds | 800 | 95.2% | 97.4% |
+| Ring | 0.985 | 0.967 | 0.892 |
+| Arc | 0.947 | 0.896 | 0.670 |
+| Multiple images | 0.965 | 0.926 | 0.812 |
+| Non-lens | 1.000 | 0.995 | 0.966 |
 
-F1 score for each class on the new images (200 per class):
-
-| Class | HST | Roman |
-|---|---|---|
-| Ring | 0.960 | 0.977 |
-| Arc | 0.909 | 0.950 |
-| Multiple images | 0.944 | 0.970 |
-| Non-lens | 0.998 | 0.998 |
-
-Roman does better even though its pixels are larger. This may be because the bluer source stands out from the redder lens, but three bands also give the CNN more information about each lens. Comparing one-band and three-band Roman images will show how much is due to the extra bands.
-
-Arcs are the hardest class for both telescopes, as they can be mistaken for both rings and multiple images. The classes are set by the source offset, so some images near a boundary look like the neighbouring class.
+- **Three Roman bands do best**, even though Roman's pixels are larger than HST's.
+- **With one band each, HST does much better than Roman's F158.** HST's sharper images are a likely reason.
+- **F158 is a hard test for a single band.** Its colour offset makes the lens brighter and the source fainter, and it is the blurriest of the three. F129 and F106 still need to be tested on their own before drawing a conclusion about one band against three.
+- **Arcs are the hardest class every time**, as they can be mistaken for both rings and multiple images.
 
 All of these results are on simulated images, where every lens and source has the same colour difference. Real galaxies vary more, and the model has not been tested on real data yet.
-
-The files in `analosis/evaluation/` are overwritten on every run, so they may not match the results above.
 
 ---
 
@@ -100,7 +125,8 @@ The files in `analosis/evaluation/` are overwritten on every run, so they may no
 | `analosis/image/source.py`, `mock_generator.py`, `analosis/run.py` | Added a `minimum_source_offset_factor` setting | Each class can have its own range of `u` values |
 | `analosis/image/image_generator.py` | Added a `'source'` option to `image_settings` (`False` = no background galaxy) | Generates the non-lens class: the lens galaxy alone, with no lensed source |
 | `analosis/image/image_generator.py` | Lens light is only passed in when `lens_light` is `True` | Setting `lens_light: False` previously crashed |
-| `analosis/image/image_generator.py` | Added the Roman telescope, with three bands stacked into one image and a brightness offset for each band | Allows colour images, with a redder lens and a bluer source |
+| `analosis/image/image_generator.py` | Added the Roman telescope, with one image per band stacked together and a brightness offset for each band | Allows colour images, with a redder lens and a bluer source |
+| `analosis/image/image_generator.py` | Added a `'bands'` option to `image_settings`, and the Roman survey is chosen from the bands | Lets the user pick which Roman bands to simulate |
 | `analosis/image/image_generator.py` | Images are saved once per class instead of after every image | Makes generating large datasets much faster (2,000 images dropped from 150 to 31 seconds) |
 | `analosis/image/baryons.py` | Lowered the mean baryonic mass from 2e11 to 1e11 | Keeps the lensed images inside the 100x100 pixel cutout |
 | `analosis/analysis/plots.py` | Replaced `matplotlib.cm.get_cmap` with `matplotlib.colormaps[...]`, and turned off `usetex` | Compatibility with current matplotlib, and no LaTeX install needed |
@@ -112,11 +138,11 @@ The files in `analosis/evaluation/` are overwritten on every run, so they may no
 
 | File | What it does | Why |
 |---|---|---|
-| `analosis/image_settings.py` | Sets the image settings for each class and runs analosis, using the telescope, seed and number of images chosen in the Streamlit apps. | Keeps the settings in one place instead of hardcoding them into each app, and makes it easier to add more telescopes. |
+| `analosis/image_settings.py` | Sets the image settings for each class and runs analosis, using the telescope, bands, seed and number of images chosen in the Streamlit apps. | Keeps the settings in one place instead of hardcoding them into each app, and makes it easier to add more telescopes. |
 | `analosis/export.py` | Calculates `u` for each image, saves the images with clear filenames, and writes the filename, class, `u` value and Einstein radius to one labels CSV. | Turns the raw analosis output into a clean, organised dataset that the rest of the pipeline can load. |
 | `analosis/CNN.py` | Loads the images, preprocesses them using the measured noise, splits them into training, validation and test sets, and converts them to PyTorch tensors on the best available device. It then trains a CNN with three convolutional layers (kernel size 3, padding 1) on images with any number of bands, using random rotations and flips as augmentation. It also produces the cost curves, confusion matrices, metrics and example images. | Contains the main model of the project so far. It is split into functions so that both apps use the same code. |
-| `analosis/Training.py` | A Streamlit app that generates a training set, exports it and trains the CNN. The user chooses the telescope, number of images, seeds, learning rate and number of epochs. | Trains the model that will act as the benchmark for this project, and lets researchers try their own settings and train a CNN for their own use case. |
-| `analosis/evaluation.py` | A Streamlit app that generates a new test set and runs the CNN weights saved by `Training.py` on it. It shows the accuracy, precision, recall, F1 score and a confusion matrix. | Tests the model on images it hasn't seen. It will eventually accept uploaded images, so researchers can find out whether their image contains a lens and what type it is. |
+| `analosis/Training.py` | A Streamlit app that generates a training set, exports it and trains the CNN. The user chooses the telescope, bands, number of images, seeds, learning rate, number of epochs and a name for the model. | Trains the model that will act as the benchmark for this project, and lets researchers try their own settings and train a CNN for their own use case. |
+| `analosis/evaluation.py` | A Streamlit app that generates a new test set and runs saved CNN weights on it. It shows the accuracy, precision, recall, F1 score and a confusion matrix. | Tests the model on images it hasn't seen. It will eventually accept uploaded images, so researchers can find out whether their image contains a lens and what type it is. |
 
 ---
 
@@ -163,18 +189,34 @@ cd analosis
 python -m streamlit run Training.py
 ```
 
-**Test the trained CNN on new images:**
+**Test a trained CNN on new images:**
 
 ```powershell
 python -m streamlit run evaluation.py
 ```
 
-Things to know before running them:
+> **Note:** `evaluation.py` is being updated to work with the new model names, and won't run until that is finished.
 
-- **Select HST or Roman.** JWST doesn't work yet.
-- Test on the same telescope the model was trained on.
+### Where models are saved
+
+Everything for a model is saved in `analosis/evaluation/`, starting with the model's name. The name is made from the telescope, the survey or bands, and the name typed into the app. For example, a wide area model named `1000` is saved as:
+
+| File | What it is |
+|---|---|
+| `Roman_Wide_area_1000_weights.pt` | The trained CNN |
+| `Roman_Wide_area_1000_noise.csv` | The noise value used to scale the images, which the test images need as well |
+| `Roman_Wide_area_1000_values.csv` | Cost and accuracy after each epoch |
+| `Roman_Wide_area_1000_Cost curve.png` | Plot of the cost and accuracy |
+| `Roman_Wide_area_1000_Matrix_values_Test.csv` | Actual and predicted class of each image, with one file for each set |
+| `Roman_Wide_area_1000_CNN_Confusion_Matrix_Test.png` | Confusion matrix, with one file for each set |
+
+The app won't train a model if its name is already taken, so saved models can't be overwritten by accident.
+
+### Things to know
+
+- Test a model on the same telescope and bands it was trained on.
 - Keep the test seeds different from the training seeds, so the model is tested on new images.
-- Each training run overwrites the saved weights in `analosis/evaluation/`.
+- With only 20 images per class, the CNN barely trains and may put every image in one class. Use around 1,000 images per class for real results.
 - After editing any `.py` file that the apps import, restart Streamlit so it loads the new version.
 
 ---
@@ -212,12 +254,16 @@ After editing any `.py` file in `analosis`, **restart the notebook kernel**, bec
 - [x] Reduce the overlap between the arc and multiple-image classes
 - [x] CNN accepts images with any number of bands
 - [x] CNN training and evaluation on simulated Roman images
+- [x] All six Roman bands, with surveys or custom bands in the training app
+- [x] Each model saved under its own name
 
 **Next**
 
-- [ ] Choose the bands in the Streamlit apps
-- [ ] Compare single-band and three-band Roman images
+- [ ] Save the settings with each model, and pick a saved model in the evaluation app
 - [ ] Simulated Euclid images
+- [ ] Measure the noise for each image
+- [ ] Finish comparing single-band and three-band Roman images (F129 and F106)
+- [ ] Use realistic galaxy colours for the lens and source
 - [ ] Fine-tune a pretrained ViT, with a pretrained ResNet as a second baseline
 - [ ] Compare the CNN, ResNet and ViT
 - [ ] Test on real Euclid data
