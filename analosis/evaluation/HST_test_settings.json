@@ -1,0 +1,25 @@
+{
+    "Telescope": "HST",
+    "Survey": null,
+    "Band": null,
+    "Ring": [
+        20,
+        10
+    ],
+    "Arc": [
+        20,
+        20
+    ],
+    "Multiple": [
+        20,
+        30
+    ],
+    "Non lens": [
+        20,
+        40
+    ],
+    "Epochs": 5,
+    "Learning rate": 0.002,
+    "File name": "HST_test_",
+    "Best epoch": 3
+}

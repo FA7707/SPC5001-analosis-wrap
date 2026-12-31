@@ -10,6 +10,7 @@ import CNN
 from image_settings import generate
 import export
 import os
+import json
 
 run = 'Train' # used in the file names so training files don't overwrite the testing ones
 st.markdown("<h1 style='text-align: center;'>Training model</h1>", unsafe_allow_html=True)
@@ -47,6 +48,7 @@ if telescope == "Roman":
             band_ready = False 
 else: 
     band = None
+    survey = None
     file_name = "HST_"
     
 st.divider()
@@ -108,7 +110,7 @@ ready = file_ready and band_ready
 st.divider()
 
 # everything below only runs when the Train button is pressed
-if st.button("Train", type="primary", width="stretch", disabled=not ready):
+if st.button("Train", type="primary", width="stretch", disabled=not ready):  
     # 1. generate the images for each class
     with st.spinner("Generating Einstein rings"):
         generate('Ring', ring, ring_seed, telescope, run, band)
@@ -131,6 +133,22 @@ if st.button("Train", type="primary", width="stretch", disabled=not ready):
         X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = CNN.tensors(X, y)
         cnn = CNN.build_model(X.shape[1])
         cnn, J_train, J_val, acc_train, acc_val, best_cost, best_epoch = CNN.train(cnn, X_train_t, y_train_t, X_val_t, y_val_t, file_name, n_epochs, lr)
+
+    settings = {"Telescope": telescope,
+                "Survey" : survey,
+                "Band": band,
+                "Ring" : [ring, ring_seed],
+                "Arc" : [arc_lens, arc_lens_seed],
+                "Multiple" : [multiple_lens, multiple_lens_seed],
+                "Non lens" : [non_lens, non_lens_seed],
+                "Epochs" : n_epochs,
+                "Learning rate" : lr,
+                "File name" : file_name,
+                "Best epoch": best_epoch}
+    
+    with open(f"evaluation/{file_name}settings.json", "w") as file:
+        json.dump(settings, file, indent=4)
+        
         # 4. show the cost/accuracy curves and the confusion matrix on the validation and test set
         matrix_fig_val, actual_val, pred_val = CNN.matrix(X_val_t, y_val, cnn, "Validation", file_name)
         curve_fig_val = CNN.plot_curves(J_train, J_val, acc_train, acc_val, file_name, f"CNN ({CNN.count_parameters(cnn)} parameters)")
@@ -158,3 +176,4 @@ if st.button("Train", type="primary", width="stretch", disabled=not ready):
     # grid of example images, one row per class (Ring, Arc, Multiple, Non lens), 10 images each
     fig = CNN.image_examples(X, y)
     st.pyplot(fig)
+ 

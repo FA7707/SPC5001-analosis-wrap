@@ -9,6 +9,8 @@ import CNN
 from image_settings import generate
 import export
 import torch
+import os
+import json
 
 run = 'Test' # used in the file names so testing files don't overwrite the training ones
 st.markdown("<h1 style='text-align: center;'>Testing model</h1>", unsafe_allow_html=True)
