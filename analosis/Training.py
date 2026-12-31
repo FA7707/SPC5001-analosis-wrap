@@ -96,13 +96,13 @@ if not user_input:
     file_ready = False
     st.warning("Enter a file name")
 
-elif os.path.exists(f"evaluation/{file_name}{user_input}_weights.pt"):
+elif os.path.exists(f"evaluation/{file_name}{user_input}/weights.pt"):
     file_ready = False
     st.warning(f"{user_input} already exists please use a different name")
     
 else: 
-    file_name = file_name + user_input + "_"
-    st.markdown(file_name)
+    file_name = file_name + user_input + "/"
+    st.markdown(file_name.replace("/", " "))
     file_ready = True
 
 ready = file_ready and band_ready
@@ -110,7 +110,8 @@ ready = file_ready and band_ready
 st.divider()
 
 # everything below only runs when the Train button is pressed
-if st.button("Train", type="primary", width="stretch", disabled=not ready):  
+if st.button("Train", type="primary", width="stretch", disabled=not ready): 
+    os.makedirs(f"evaluation/{file_name}Training_results", exist_ok=True)
     # 1. generate the images for each class
     with st.spinner("Generating Einstein rings"):
         generate('Ring', ring, ring_seed, telescope, run, band)
@@ -149,18 +150,18 @@ if st.button("Train", type="primary", width="stretch", disabled=not ready):
     with open(f"evaluation/{file_name}settings.json", "w") as file:
         json.dump(settings, file, indent=4)
         
-        # 4. show the cost/accuracy curves and the confusion matrix on the validation and test set
-        matrix_fig_val, actual_val, pred_val = CNN.matrix(X_val_t, y_val, cnn, "Validation", file_name)
-        curve_fig_val = CNN.plot_curves(J_train, J_val, acc_train, acc_val, file_name, f"CNN ({CNN.count_parameters(cnn)} parameters)")
-        matrix_fig_test, actual_test, pred_test = CNN.matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test", file_name)
-        
-        st.divider()
-        st.pyplot(curve_fig_val)
-        st.divider()
-        st.pyplot(matrix_fig_val)
-        st.divider()
-        st.pyplot(matrix_fig_test)
-        st.divider()
+    # 4. show the cost/accuracy curves and the confusion matrix on the validation and test set
+    matrix_fig_val, actual_val, pred_val = CNN.matrix(X_val_t, y_val, cnn, "Validation", file_name + "Training_results/")
+    curve_fig_val = CNN.plot_curves(J_train, J_val, acc_train, acc_val, file_name + "Training_results/", f"CNN ({CNN.count_parameters(cnn)} parameters)")
+    matrix_fig_test, actual_test, pred_test = CNN.matrix(X_test_t, y_test_t.cpu().numpy(), cnn, "Test", file_name + "Training_results/")
+    
+    st.divider()
+    st.pyplot(curve_fig_val)
+    st.divider()
+    st.pyplot(matrix_fig_val)
+    st.divider()
+    st.pyplot(matrix_fig_test)
+    st.divider()
         
     # accuracy for the whole validation set, then precision, recall and F1 for each class (as %)
     accuracy_val, result_val = CNN.result_metrics(actual_val, pred_val)
