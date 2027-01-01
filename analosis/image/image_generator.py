@@ -319,7 +319,7 @@ class Image:
                     for layer in source_copy:
                         layer['magnitude'] = layer['magnitude'] + source_offset[roman[b]]
                         
-                    sim = SimAPI(numpix=numpix, kwargs_single_band=band,
+                    sim = SimAPI(num_pix=numpix, kwargs_single_band=band,
                                  kwargs_model=kwargs_model)
                     
                     lens_light_amp, source_amp, ps = sim.magnitude2amplitude(kwargs_lens_light_mag=deepcopy(lens_copy),
@@ -340,7 +340,7 @@ class Image:
                 image_list.append(rgb_images)
                         
             else: 
-                sim = SimAPI(numpix=numpix, kwargs_single_band=kwargs_band, kwargs_model=kwargs_model)
+                sim = SimAPI(num_pix=numpix, kwargs_single_band=kwargs_band, kwargs_model=kwargs_model)
     
                 # extract data kwargs
                 kwargs_data = sim.kwargs_data

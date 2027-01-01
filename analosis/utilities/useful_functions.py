@@ -450,7 +450,7 @@ def estimate_quality(input_kwargs, snr_cut=1):
         numpix = int(image_size / pixel_size)
 
         # simulation API
-        sim = SimAPI(numpix=numpix,
+        sim = SimAPI(num_pix=numpix,
                      kwargs_single_band=kwargs_band,
                      kwargs_model=kwargs_model)
 
@@ -585,7 +585,7 @@ def estimate_quality_lens_light(input_kwargs, snr_cut=1):
         numpix = int(image_size / pixel_size)
 
         # simulation API
-        sim = SimAPI(numpix=numpix,
+        sim = SimAPI(num_pix=numpix,
                      kwargs_single_band=kwargs_band,
                      kwargs_model=kwargs_model)
 

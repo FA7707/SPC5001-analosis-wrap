@@ -8,7 +8,7 @@ chainconsumer<1.0
 colossus
 emcee
 h5py
-lenstronomy==1.14.0
+lenstronomy==1.14.3
 matplotlib
 numpy
 pandas
