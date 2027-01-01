@@ -79,7 +79,7 @@ if st.button("Test", type="primary", width="stretch"):
         # use the GPU if there is one (cuda = Nvidia, xpu = Intel, mps = Apple), otherwise the CPU
         device = CNN.hardware()
         X_prescaled, y = CNN.load_files(run)
-        noise = CNN.load_noise(file_name) # use the noise from training so the test images are scaled the same way
+        noise = CNN.measuring_noise(X_prescaled) # use the noise from training so the test images are scaled the same way
         X = CNN.preprocessing(X_prescaled, noise)
         X_test = torch.tensor(X, dtype=torch.float32).to(device) # move to the same device as the model
         cnn = CNN.build_model(X.shape[1])

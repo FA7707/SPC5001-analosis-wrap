@@ -29,14 +29,10 @@ def load_files(run):
     X_prescaled = np.stack(images) # stack into one array of shape (number of images, bands, height, width)
     return X_prescaled, y
 
-def measuring_noise(X_prescaled, file_name):
-    """Estimate the background noise from the training images and save it to <file_name>noise.csv,
-    so the test images can be scaled by the same value later. One value is used for all the bands."""
-    os.makedirs(path, exist_ok=True)
-    noise = np.std(X_prescaled[:, :, :10, : 10]) # top left 10x10 corner of every image and band, which should be empty sky
-    df_noise = pd.DataFrame()
-    df_noise['Noise'] = [noise]
-    df_noise.to_csv(os.path.join(path, file_name + 'noise.csv'), index=False)
+def measuring_noise(X_prescaled):
+    """Estimate the background noise of each image, so each one can be scaled by its own value.
+    One value is used for all the bands in an image. Returns an array of shape (images, 1, 1, 1)."""
+    noise = np.std(X_prescaled[:, :, :10, : 10], axis=(1,2,3), keepdims=True) # top left 10x10 corner of every image and band, which should be empty sky
     return noise
     
 def preprocessing(X_prescaled, noise):
@@ -210,12 +206,6 @@ def matrix(X_val_t, y_val, cnn, title, file_name):
     plt.savefig(os.path.join(path,f'{file_name}CNN_Confusion_Matrix_{title}.png'), dpi=300)
     return (fig, actual, predicted)
 
-def load_noise(file_name):
-    """Load the noise value saved during training, so test images are scaled the same way."""
-    df = pd.read_csv(os.path.join(path, file_name + 'noise.csv'))
-    saved_noise = df['Noise'][0]
-    return saved_noise 
-    
 def result_metrics(actual, preds):
     """Work out the overall accuracy, and the precision, recall and F1 score for each class.
     Returns the accuracy and a table of the class scores, rounded to 3 decimal places."""
