@@ -145,7 +145,7 @@ if st.button("Train", type="primary", width="stretch", disabled=not ready):
     # 3. load, preprocess, split and train
     with st.spinner("Training images"):
         X_prescaled, y = CNN.load_files(run)
-        noise = CNN.measuring_noise(X_prescaled) # measured on the training images and saved for evaluation.py
+        noise = CNN.measuring_noise(X_prescaled) # one value per band in each image
         X = CNN.preprocessing(X_prescaled, noise)
         X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = CNN.tensors(X, y)
         cnn = CNN.build_model(X.shape[1])

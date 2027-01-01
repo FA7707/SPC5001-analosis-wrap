@@ -30,9 +30,9 @@ def load_files(run):
     return X_prescaled, y
 
 def measuring_noise(X_prescaled):
-    """Estimate the background noise of each image, so each one can be scaled by its own value.
-    One value is used for all the bands in an image. Returns an array of shape (images, 1, 1, 1)."""
-    noise = np.std(X_prescaled[:, :, :10, : 10], axis=(1,2,3), keepdims=True) # top left 10x10 corner of every image and band, which should be empty sky
+    """Estimate the background noise of each band in each image, so each one can be scaled by its own value.
+    Returns an array of shape (images, bands, 1, 1)."""
+    noise = np.std(X_prescaled[:, :, :10, :], axis=(2,3), keepdims=True) # top left 10x10 corner of every image and band, which should be empty sky
     return noise
     
 def preprocessing(X_prescaled, noise):
@@ -219,18 +219,20 @@ def result_metrics(actual, preds):
 
 def image_examples(X, y):
     """Plot the first 10 images from each class, one row per class.
-    Three-band images are shown in colour, anything else shows its first band in greyscale."""
+    Images with three or more bands are shown in colour: red is the first band, green is the average of the
+    middle bands and blue is the last band. Anything else shows its last band in greyscale."""
     fig, axs = plt.subplots(4, 10, figsize=(15, 6))
     for row in range(4):
         chosen = X[y == row][:10] # first 10 images of this class
         for col in range(10):
             image = chosen[col] # one image, shape (bands, height, width)
-            if image.shape[0] == 3:
+            if image.shape[0] >= 3:
+                image = np.stack([image[0], image[1:-1].mean(axis=0), image[-1]])
                 image = np.moveaxis(image, 0, -1) # imshow needs the bands last: (height, width, bands)
                 image = np.clip((image + 1) / 6, 0, 1) # imshow needs colours between 0 and 1, so -1 becomes 0 and 5 becomes 1
                 axs[row, col].imshow(image, origin="lower") # the bands are saved in red, green, blue order
             else:
-                axs[row, col].imshow(image[0], cmap="bone", origin="lower", vmin=-1, vmax=5) # same -1 to 5 range as the colour images
+                axs[row, col].imshow(image[-1], cmap="bone", origin="lower", vmin=-1, vmax=5) # same -1 to 5 range as the colour images
             axs[row, col].axis("off")
     return(fig)
     
@@ -249,7 +251,7 @@ def hardware():
 # running this file directly trains the model without the Streamlit app
 if __name__ == "__main__":
     X_prescaled, y = load_files("Train")
-    noise = measuring_noise(X_prescaled, "Name_")
+    noise = measuring_noise(X_prescaled)
     X = preprocessing(X_prescaled, noise)
     X_train_t, y_train_t, X_val_t, y_val_t, X_test_t, y_test_t, y_val = tensors(X, y)
     cnn = build_model(X.shape[1])
