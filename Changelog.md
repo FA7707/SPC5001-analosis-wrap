@@ -2,6 +2,23 @@
 
 Changes made to this fork of analosis, newest first. Commit hashes are in brackets.
 
+## 1 January 2027
+
+### Added
+- **Euclid images in any combination of VIS, Y, J and H.** Each band has its own settings and colour offset. Y, J and H have pixels three times larger than VIS, so they are simulated at 34x34 pixels and resized to 100x100 to line up with it. (`7450cb8`, `966a179`)
+- **Euclid band selection in the training app.** Training is blocked if no bands are picked. (`0cda150`)
+- Images with more than three bands are now shown in colour, using the average of the middle bands for green. They used to show only their first band in greyscale. (`96978cb`)
+
+### Changed
+- **The noise is now measured for each band of each image**, instead of using one value for the whole dataset. Euclid's Y, J and H bands are about five times noisier than VIS, so a shared value would have hidden detail in VIS. (`3db4b60`, `96978cb`)
+- The noise is no longer saved with each model, as it is measured from the images every time. This removes `noise.csv`. (`3db4b60`)
+- **Upgraded lenstronomy from 1.14.0 to 1.14.3**, which adds Euclid's Y, J and H bands and updates its VIS settings. `SimAPI`'s `numpix` argument is now called `num_pix`. The HST and Roman settings have not changed. (`f5e55a3`)
+- Removed the old HST model and its results, as all the models are being retrained. Also deleted two unused files, `Untitled.ipynb` and `view_images.py`. (`3db4b60`)
+
+### Fixed
+- **Euclid VIS images were too faint**, because lenstronomy 1.14.0 used an out-of-date brightness setting. Fixed by the upgrade. (`f5e55a3`)
+- **Noise values were unreliable for Euclid's Y, J and H bands.** They were measured from a 10x10 corner, which is too small once those bands have been resized. This gave images a random colour tint. The noise now comes from the top 10 rows, which cut the typical error from about 19% to 6%. (`96978cb`)
+
 ## 31 December 2026
 
 ### Added

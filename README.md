@@ -10,7 +10,7 @@ This repository contains my SPC5001 project. The aim is to compare a convolution
 
 Training time and computational cost will also be compared between the models.
 
-**So far**, the repository has a complete pipeline that simulates the images, exports them as a labelled dataset, trains a CNN, saves it and tests it on new images. It works for HST images and for Roman images in any valid combination of six bands. It all runs from two Streamlit apps, so other researchers can use it without writing code. The ViT has not been added yet.
+**So far**, the repository has a complete pipeline that simulates the images, exports them as a labelled dataset, trains a CNN, saves it and tests it on new images. It works for HST images, for Roman images in any valid combination of six bands, and for Euclid images in any combination of four bands. It all runs from two Streamlit apps, so other researchers can use it without writing code. The ViT has not been added yet.
 
 Bug fixes and changes are recorded in [Changelog.md](Changelog.md).
 
@@ -32,13 +32,17 @@ The original licence is kept in `LICENSE`.
 
 1. **Generate:** `image_settings.py` runs analosis to simulate images for each of the four classes, using the chosen telescope and bands.
 2. **Export:** `export.py` saves each image as a `.npy` file and writes one labels CSV.
-3. **Preprocess:** `CNN.py` divides the images by the measured noise, applies an arcsinh stretch to bring out faint arcs and rings, then normalises each image. All the bands in an image are normalised together, so the colour is kept.
+3. **Preprocess:** `CNN.py` divides each band by its own noise, applies an arcsinh stretch to bring out faint arcs and rings, then normalises each image. All the bands in an image are normalised together, so the differences in brightness between them are kept.
 4. **Train:** `Training.py` trains the CNN and keeps the weights from the epoch with the lowest validation cost. It shows the cost curves, confusion matrices and metrics for the validation and test sets, and saves the model in its own folder.
 5. **Test:** `evaluation.py` lets you pick a saved model, generates new images for the same telescope and bands, and tests the model on them.
 
 The CNN reads the number of bands from the images, so the same code works for any telescope.
 
 It runs on a GPU if PyTorch can find one (Nvidia, Intel or Apple), and on the CPU if not. Image generation always runs on the CPU, because lenstronomy is based on numpy.
+
+### How the noise is measured
+
+The noise is measured separately for every band of every image, from the top 10 rows of pixels, which should be empty sky. This matters most for Euclid, where H, J and Y are about five times noisier than VIS. It also means that real images with different noise levels can each be scaled by their own values.
 
 ### How the lens types are set
 
@@ -59,8 +63,8 @@ These boundaries are approximate, because the shape also depends on the lens ell
 |---|---|---|
 | HST | Working, one band (F160W) | Working |
 | Roman | Working, any valid combination of six bands | Working |
+| Euclid | Working, any combination of four bands (VIS, Y, J, H) | Working |
 | JWST | Not working, it needs a catalogue file that isn't in the repository | Not yet |
-| Euclid | Planned | Planned |
 
 ### Roman bands
 
@@ -84,7 +88,28 @@ For custom bands, the survey is worked out from the bands picked:
 
 The survey sets the exposure time, so the same band can look noisier in one survey than in another. Keep to the same survey when comparing different numbers of bands.
 
-**Colour offsets:** analosis gives each galaxy one brightness, so an offset is added for each band to make the lens redder and the source bluer. These offsets are simple assumptions, not measured galaxy colours, and the source is probably bluer than in real life.
+### Euclid bands
+
+Any combination of Euclid's four bands can be picked in the training app. There is no survey to choose, because Euclid's surveys use the same four bands.
+
+| Band | Pixel size | Blur (seeing) |
+|---|---|---|
+| VIS | 0.1" | 0.16" |
+| Y | 0.3" | 0.48" |
+| J | 0.3" | 0.49" |
+| H | 0.3" | 0.50" |
+
+Y, J and H have pixels three times larger than VIS, so they are simulated at 34x34 pixels and then resized to 100x100. All four bands then cover the same area of sky and line up with each other. Euclid's own pipeline also resamples these bands to match VIS.
+
+### Colour offsets
+
+analosis gives each galaxy one brightness, so for Roman and Euclid an offset is added for each band to make the lens redder and the source bluer. These offsets are simple assumptions, not measured galaxy colours, and the source is probably bluer than in real life. The Euclid offsets are based on the Roman bands closest in colour.
+
+### How images are shown in the apps
+
+Images with three or more bands are shown in colour: red is the reddest band, blue is the bluest, and green is the average of the bands in between. Images with one or two bands are shown in greyscale. This is only for display, as the CNN is always given every band separately.
+
+Euclid colour images look blurry because three of the four bands are much less sharp than VIS.
 
 ---
 
@@ -114,9 +139,12 @@ F1 score for each class on the new images (200 per class):
 - **F158 is a hard test for a single band.** Its colour offset makes the lens brighter and the source fainter, and it is the blurriest of the three. Its validation cost was also still falling at epoch 100, so it may improve with more training.
 - **Arcs are the hardest class every time**, as they can be mistaken for both rings and multiple images.
 
-**These are early results.** A second HST run with the same settings reached 93.9% on its test set, so differences of around one percentage point may only be down to chance. The models are being retrained with the same settings and more epochs, including F129 and F106 on their own.
+**These are early results, and the models are being retrained.** They used one noise value for the whole dataset, before the noise was measured for each band of each image. A second HST run with the same settings also reached 93.9% on its test set, so differences of around one percentage point may only be down to chance. The new runs use more epochs, and include Euclid and Roman's F129 and F106 on their own.
 
-All of these results are on simulated images, where every lens and source has the same colour difference. Real galaxies vary more, and the model has not been tested on real data yet.
+### Limitations
+
+- All of these results are on simulated images. The model has not been tested on real data yet.
+- In the images with several bands, every lens and source has the same colour difference, and non-lenses never contain anything blue. The CNN may be partly learning that blue means a lens, which would not work as well on real images. Comparing these models with the single-band ones helps to show how much they rely on colour.
 
 ---
 
@@ -130,8 +158,10 @@ All of these results are on simulated images, where every lens and source has th
 | `analosis/image/image_generator.py` | Added a `'source'` option to `image_settings` (`False` = no background galaxy) | Generates the non-lens class: the lens galaxy alone, with no lensed source |
 | `analosis/image/image_generator.py` | Lens light is only passed in when `lens_light` is `True` | Setting `lens_light: False` previously crashed |
 | `analosis/image/image_generator.py` | Added the Roman telescope, with one image per band stacked together and a brightness offset for each band | Allows colour images, with a redder lens and a bluer source |
-| `analosis/image/image_generator.py` | Added a `'bands'` option to `image_settings`, and the Roman survey is chosen from the bands | Lets the user pick which Roman bands to simulate |
+| `analosis/image/image_generator.py` | Added the Euclid telescope, with Y, J and H resized to match VIS and a brightness offset for each band | Allows Euclid images in any combination of its four bands |
+| `analosis/image/image_generator.py` | Added a `'bands'` option to `image_settings`, and the Roman survey is chosen from the bands | Lets the user pick which bands to simulate |
 | `analosis/image/image_generator.py` | Images are saved once per class instead of after every image | Makes generating large datasets much faster (2,000 images dropped from 150 to 31 seconds) |
+| `analosis/image/image_generator.py`, `analosis/utilities/useful_functions.py` | Renamed `SimAPI`'s `numpix` argument to `num_pix` | Needed for lenstronomy 1.14.1 and newer, which added Euclid's Y, J and H bands |
 | `analosis/image/baryons.py` | Lowered the mean baryonic mass from 2e11 to 1e11 | Keeps the lensed images inside the 100x100 pixel cutout |
 | `analosis/analysis/plots.py` | Replaced `matplotlib.cm.get_cmap` with `matplotlib.colormaps[...]`, and turned off `usetex` | Compatibility with current matplotlib, and no LaTeX install needed |
 | `analosis/analysis/__init__.py` | Added a compatibility fix for chainconsumer | Old versions of chainconsumer import functions that have been removed from scipy |
@@ -144,7 +174,7 @@ All of these results are on simulated images, where every lens and source has th
 |---|---|---|
 | `analosis/image_settings.py` | Sets the image settings for each class and runs analosis, using the telescope, bands, seed and number of images chosen in the Streamlit apps. | Keeps the settings in one place instead of hardcoding them into each app, and makes it easier to add more telescopes. |
 | `analosis/export.py` | Calculates `u` for each image, saves the images with clear filenames, and writes the filename, class, `u` value and Einstein radius to one labels CSV. | Turns the raw analosis output into a clean, organised dataset that the rest of the pipeline can load. |
-| `analosis/CNN.py` | Loads the images, preprocesses them using the measured noise, splits them into training, validation and test sets, and converts them to PyTorch tensors on the best available device. It then trains a CNN with three convolutional layers (kernel size 3, padding 1) on images with any number of bands, using random rotations and flips as augmentation. It also produces the cost curves, confusion matrices, metrics and example images. | Contains the main model of the project so far. It is split into functions so that both apps use the same code. |
+| `analosis/CNN.py` | Loads the images, preprocesses them using the noise measured in each band, splits them into training, validation and test sets, and converts them to PyTorch tensors on the best available device. It then trains a CNN with three convolutional layers (kernel size 3, padding 1) on images with any number of bands, using random rotations and flips as augmentation. It also produces the cost curves, confusion matrices, metrics and example images. | Contains the main model of the project so far. It is split into functions so that both apps use the same code. |
 | `analosis/Training.py` | A Streamlit app that generates a training set, exports it, trains the CNN and saves the model. The user chooses the telescope, bands, number of images, seeds, learning rate, number of epochs and a name for the model. | Trains the model that will act as the benchmark for this project, and lets researchers try their own settings and train a CNN for their own use case. |
 | `analosis/evaluation.py` | A Streamlit app that tests a saved model on a new set of images. The user picks a model, and its telescope and bands are read from its settings. It shows the accuracy, precision, recall, F1 score and a confusion matrix. | Tests the model on images it hasn't seen. It will eventually accept uploaded images, so researchers can find out whether their image contains a lens and what type it is. |
 
@@ -175,7 +205,7 @@ python -c "import CNN; print(CNN.hardware())"
 
 This prints `cuda` for an Nvidia GPU, `xpu` for an Intel GPU, `mps` for an Apple GPU, or `cpu`.
 
-**Version note:** lenstronomy is pinned to 1.14.0. Version 1.14.1 renamed `SimAPI`'s `numpix` argument to `num_pix`, which breaks analosis.
+**Version note:** lenstronomy is pinned to 1.14.3. Versions before 1.14.1 don't have Euclid's Y, J and H bands, and use the old `numpix` name, so they won't work with this code. If you set up the repository before 1 January 2027, run `pip install -r requirements.txt` again.
 
 ---
 
@@ -193,7 +223,7 @@ cd analosis
 python -m streamlit run Training.py
 ```
 
-1. Pick a telescope, and a survey or custom bands for Roman.
+1. Pick a telescope, then a survey or custom bands for Roman, or the bands for Euclid.
 2. Set the number of images and the seed for each class, the learning rate and the number of epochs.
 3. Give the model a name, then press **Train**.
 
@@ -214,7 +244,6 @@ Each model has its own folder in `analosis/evaluation/`. The folder's name is ma
 evaluation/
     Roman_Wide_area_1000/
         weights.pt            the trained CNN
-        noise.csv             the noise value used to scale the images, needed for testing as well
         settings.json         the telescope, bands, images, seeds, epochs and learning rate used
         values.csv            cost and accuracy after each epoch
         Training_results/     cost curve, and the validation and test confusion matrices
@@ -228,7 +257,7 @@ The training app won't use a name that is already taken, so saved models can't b
 - Keep the test seeds different from the training seeds, so the model is tested on new images.
 - With only 20 images per class, the CNN barely trains and may put every image in one class. Use around 1,000 images per class for real results.
 - If the best epoch in `settings.json` is close to the last one, the model was probably still improving, so try more epochs.
-- After editing any `.py` file that the apps import, restart Streamlit so it loads the new version.
+- After editing any `.py` file that the apps import, or updating a package, restart Streamlit so it loads the new version.
 
 ---
 
@@ -268,12 +297,13 @@ After editing any `.py` file in `analosis`, **restart the notebook kernel**, bec
 - [x] All six Roman bands, with surveys or custom bands in the training app
 - [x] Each model saved in its own folder, with its settings and results
 - [x] Pick a saved model to test in the evaluation app
+- [x] Measure the noise for each band of each image
+- [x] Simulated Euclid images in any combination of VIS, Y, J and H
 
 **Next**
 
+- [ ] Train the CNN on Euclid images, with all four bands and with VIS only
 - [ ] Retrain the HST and Roman models with more epochs, including F129 and F106 on their own
-- [ ] Simulated Euclid images
-- [ ] Measure the noise for each image
 - [ ] Use realistic galaxy colours for the lens and source
 - [ ] Fine-tune a pretrained ViT, with a pretrained ResNet as a second baseline
 - [ ] Compare the CNN, ResNet and ViT
