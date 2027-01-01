@@ -12,6 +12,7 @@ from lenstronomy.SimulationAPI.sim_api import SimAPI
 from lenstronomy.SimulationAPI.ObservationConfig.HST import HST
 from lenstronomy.SimulationAPI.ObservationConfig.JWST import JWST
 from lenstronomy.SimulationAPI.ObservationConfig.Roman import Roman
+from lenstronomy.SimulationAPI.ObservationConfig.Euclid import Euclid
 
 class Image:
 
@@ -222,6 +223,17 @@ class Image:
             kwargs_band = band.kwargs_single_band()
             pixel_size = band.camera['pixel_scale'] 
 
+            kwargs_psf = {'psf_type': psf,
+                          'fwhm': kwargs_band['seeing'],
+                          'pixel_size': pixel_size,
+                          'truncation': 3}
+            
+        elif image_settings['telescope'] == 'Euclid':
+            # telescope settings (Euclid)
+            band = Euclid(band='VIS', psf_type=psf)
+            kwargs_band = band.kwargs_single_band()
+            pixel_size = band.camera['pixel_scale'] 
+    
             kwargs_psf = {'psf_type': psf,
                           'fwhm': kwargs_band['seeing'],
                           'pixel_size': pixel_size,

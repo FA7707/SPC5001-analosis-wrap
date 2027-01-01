@@ -22,7 +22,7 @@ survey_list = {"Wide area" : ["F158", "F129", "F106"],
 
 # telescope choice
 st.subheader("Telescope")
-telescope = st.segmented_control("", ["Roman", "HST"], default="Roman", required=True, label_visibility="collapsed")
+telescope = st.segmented_control("", ["Roman", "HST", "Euclid"], default="Roman", required=True, label_visibility="collapsed")
 
 band_ready = True
 
@@ -45,11 +45,12 @@ if telescope == "Roman":
             band_ready = False
         elif "F062" in custom_band and "F184" in custom_band:
             st.warning("F062 and F184 cannot be used together")
-            band_ready = False 
+            band_ready = False
+            
 else: 
     band = None
     survey = None
-    file_name = "HST_"
+    file_name = telescope + "_"
     
 st.divider()
 # number of images and seed for each class, side by side
