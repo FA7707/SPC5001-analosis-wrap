@@ -20,17 +20,18 @@ survey_list = {"Wide area" : ["F158", "F129", "F106"],
            "Time domain deep" : ["F184", "F158", "F129", "F106", "F087"],
            "Custom" : ["F184", "F158", "F129", "F106", "F087", "F062"]}
 
+euclid_band = ['H', 'J', 'Y', 'VIS']
+
 # telescope choice
 st.subheader("Telescope")
 telescope = st.segmented_control("", ["Roman", "HST", "Euclid"], default="Roman", required=True, label_visibility="collapsed")
 
-band_ready = True
-
 if telescope == "Roman":
     st.subheader("Band")
-    survey = st.segmented_control("", list(survey_list), default="Wide area", required=True, label_visibility="collapsed")
+    survey = st.segmented_control("", list(survey_list),default="Wide area", required=True, label_visibility="collapsed")
     band = survey_list[survey]
     file_name = "Roman_" + survey.replace(" " , "_") + "_" 
+    band_ready = True
     
     if survey == "Custom":
         custom_band = st.segmented_control("", survey_list["Custom"], selection_mode="multi", default="F184", label_visibility="collapsed")
@@ -46,6 +47,20 @@ if telescope == "Roman":
         elif "F062" in custom_band and "F184" in custom_band:
             st.warning("F062 and F184 cannot be used together")
             band_ready = False
+            
+elif telescope == "Euclid":
+    st.subheader("Band")
+    euclid_survey = st.segmented_control("", euclid_band, default="H", selection_mode="multi", label_visibility="collapsed")
+    band = [i for i in euclid_band if i in euclid_survey]
+    band_ready = True
+    survey = None
+    file_name = "Euclid_" 
+    for i in band:
+        file_name += i + "_"
+        
+    if not euclid_survey:
+        st.warning("Select at least one band")
+        band_ready = False
             
 else: 
     band = None
