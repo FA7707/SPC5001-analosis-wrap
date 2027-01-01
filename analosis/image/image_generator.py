@@ -4,7 +4,7 @@ import pickle
 import random
 import copy
 from copy import deepcopy
-
+from scipy.ndimage import zoom
 from lenstronomy.ImSim.image_model import ImageModel
 from lenstronomy.LensModel.lens_model import LensModel
 from lenstronomy.LightModel.light_model import LightModel
@@ -215,6 +215,19 @@ class Image:
 
                 
             kwargs_psf = {'psf_type': psf,'fwhm': roman_band[0]['seeing'],'pixel_size': pixel_size,'truncation': 3}
+            
+        elif image_settings['telescope'] == 'Euclid':  
+            # telescope settings for Euclid telescope
+            euclid = image_settings.get('bands') or ['H', 'J', 'Y', 'VIS']
+            euclid_band= []
+
+            for i in euclid:   
+                telescope_band = Euclid(band=i, psf_type=psf)
+                pixel_size = telescope_band.camera['pixel_scale']
+                euclid_band.append(telescope_band.kwargs_single_band())
+
+                
+            kwargs_psf = {'psf_type': psf,'fwhm': euclid_band[0]['seeing'],'pixel_size': pixel_size,'truncation': 3}
         
 
         elif image_settings['telescope'] == 'HST':
@@ -223,17 +236,6 @@ class Image:
             kwargs_band = band.kwargs_single_band()
             pixel_size = band.camera['pixel_scale'] 
 
-            kwargs_psf = {'psf_type': psf,
-                          'fwhm': kwargs_band['seeing'],
-                          'pixel_size': pixel_size,
-                          'truncation': 3}
-            
-        elif image_settings['telescope'] == 'Euclid':
-            # telescope settings (Euclid)
-            band = Euclid(band='VIS', psf_type=psf)
-            kwargs_band = band.kwargs_single_band()
-            pixel_size = band.camera['pixel_scale'] 
-    
             kwargs_psf = {'psf_type': psf,
                           'fwhm': kwargs_band['seeing'],
                           'pixel_size': pixel_size,
@@ -315,9 +317,9 @@ class Image:
                     lens_copy = copy.deepcopy(lens_light_mag ) 
                     source_copy = copy.deepcopy(source_mag) 
                     for layer in lens_copy:
-                        layer['magnitude'] = layer['magnitude'] + lens_offset[roman[b]]
+                        layer['magnitude'] += lens_offset[roman[b]]
                     for layer in source_copy:
-                        layer['magnitude'] = layer['magnitude'] + source_offset[roman[b]]
+                        layer['magnitude'] += source_offset[roman[b]]
                         
                     sim = SimAPI(num_pix=numpix, kwargs_single_band=band,
                                  kwargs_model=kwargs_model)
@@ -333,6 +335,48 @@ class Image:
                                         kwargs_lens_light=lens_light_amp)
                     # add noise
                     image_noisy = image + sim.noise_for_model(model=image)
+                    band_images.append(image_noisy)
+
+                #Stack the 3 layers into one imaage
+                rgb_images = np.stack(band_images)
+                image_list.append(rgb_images)
+                
+                # simulation API for Euclid
+            elif image_settings['telescope'] == 'Euclid':
+                band_images = []
+                
+                lens_offset = {'H' : -0.5, 'J' : 0, 'Y' : 0.5, 'VIS' : 1.25}
+                source_offset = {'H' : 0.5, 'J' : 0, 'Y' : -0.5, 'VIS' : -1.25}
+                
+                lens_light_mag = copy.deepcopy(kwargs_lens_light) # backup of kwargs_lens_light as it will be overwritten magnitude2amplitude
+                source_mag = copy.deepcopy(kwargs_source) # backup of kwargs_source as it will be overwritten by magnitude2amplitude
+
+                for b, band in enumerate(euclid_band):
+                    size = numpix
+                    if euclid[b] != 'VIS':
+                        size = 34     
+                    lens_copy = copy.deepcopy(lens_light_mag)
+                    source_copy = copy.deepcopy(source_mag)
+                    for layer in lens_copy:
+                        layer['magnitude'] += lens_offset[euclid[b]]
+                    for layer in source_copy:
+                        layer['magnitude'] += source_offset[euclid[b]]
+                        
+                    sim = SimAPI(num_pix=size, kwargs_single_band=band,
+                                 kwargs_model=kwargs_model)
+                    
+                    lens_light_amp, source_amp, ps = sim.magnitude2amplitude(kwargs_lens_light_mag=deepcopy(lens_copy),
+                                                                             kwargs_source_mag=deepcopy(source_copy))
+                    # generate image
+                    
+                    imSim = sim.image_model_class(kwargs_numerics)
+                    
+                    image = imSim.image(kwargs_lens=kwargs_lens,
+                                        kwargs_source=source_amp,
+                                        kwargs_lens_light=lens_light_amp)
+                    # add noise
+                    image_noisy = image + sim.noise_for_model(model=image)
+                    image_noisy = zoom(image_noisy, numpix / size, order=1)
                     band_images.append(image_noisy)
 
                 #Stack the 3 layers into one imaage
